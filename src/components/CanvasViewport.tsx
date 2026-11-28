@@ -14,6 +14,7 @@ import {
   slotToNormalizedDelta,
   slotToNormalizedPoint,
 } from '../engine/escherEngine.ts';
+import { readImageFile } from '../engine/imageCache.ts';
 import {
   applyMat,
   matInvert,
@@ -22,10 +23,12 @@ import {
   pointInPolygon,
   vecDist,
 } from '../engine/math2d.ts';
+import { extractPatternStudioMeta } from '../export/pngMetadata.ts';
 import { usePatternStore } from '../store/usePatternStore.ts';
 import type {
   ActiveTool,
   BezierAnchor,
+  BitmapLayer,
   Bounds2D,
   EscherEdgeGuide,
   PathLayer,
@@ -211,6 +214,19 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [spacePressed, setSpacePressed] = useState(false);
   const [cursorWorld, setCursorWorld] = useState<Vec2>({ x: 0, y: 0 });
   const [snapWorldPt, setSnapWorldPt] = useState<Vec2 | null>(null);
+  const [imageLoadVersion, setImageLoadVersion] = useState(0);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = setTimeout(() => setToastMsg(null), 3500);
+    return () => clearTimeout(t);
+  }, [toastMsg]);
 
   const [draftLayer, setDraftLayer] = useState<PatternLayer | null>(null);
   const [penDraft, setPenDraft] = useState<{
@@ -494,6 +510,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       camera,
       view,
       selectedSlotId,
+      onImageLoaded: () => setImageLoadVersion((v) => v + 1),
       overlay: {
         activeTool,
         selectedLayer,
@@ -520,6 +537,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     penDraft,
     freehandDraft,
     snapWorldPt,
+    imageLoadVersion,
   ]);
 
   const screenToWorld = (clientX: number, clientY: number): Vec2 => {
@@ -922,6 +940,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (activeTool === 'select' && selectedLayer && !selectedLayer.locked) {
       const handle = hitTestGizmoHandle(worldPt, selectedLayer);
       if (handle) {
+        if (selectedLayer.kind === 'bitmap' && selectedLayer.autoAligned) {
+          showToast(
+            'Imagem travada em alinhamento 1:1 — clique em "Travado 1:1" no painel Desenho para mover manualmente.'
+          );
+          return;
+        }
         dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
         if (handle === 'rotate') {
           const primary = primaryBySlot.get(selectedLayer.slotId);
@@ -971,6 +995,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           dispatch({ type: 'SELECT_SLOT', slotId: layer.slotId });
           dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
           if (activeTool === 'select') {
+            if (layer.kind === 'bitmap' && layer.autoAligned) {
+              showToast(
+                'Imagem travada 1:1 — clique em "Travado 1:1" no painel Desenho para mover/escalar.'
+              );
+              return;
+            }
             dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
             dragRef.current = {
               kind: 'move-layer',
@@ -1522,6 +1552,79 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
   };
 
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+
+    const loaded = await readImageFile(file);
+    const meta = extractPatternStudioMeta(loaded.bytes);
+
+    if (meta && meta.slotBounds) {
+      const targetSlotId =
+        meta.slotId && slotMap.has(meta.slotId) ? meta.slotId : selectedSlotId;
+      const box = meta.slotBounds;
+      const cx = (box.minX + box.maxX) * 0.5;
+      const cy = (box.minY + box.maxY) * 0.5;
+      const bitmapLayer: BitmapLayer = {
+        id: createLayerId('bmp'),
+        slotId: targetSlotId,
+        name: loaded.fileName.replace(/\.[^.]+$/, '') || 'Arte Photoshop',
+        visible: true,
+        locked: false,
+        opacity: 1,
+        transform: { x: cx, y: cy, scaleX: 1, scaleY: 1, rotation: 0 },
+        fillEnabled: false,
+        fillColor: '#ffffff',
+        strokeEnabled: false,
+        strokeColor: '#ffffff',
+        strokeWidth: 0,
+        kind: 'bitmap',
+        dataUrl: loaded.dataUrl,
+        naturalWidth: loaded.naturalWidth,
+        naturalHeight: loaded.naturalHeight,
+        width: box.maxX - box.minX,
+        height: box.maxY - box.minY,
+        autoAligned: true,
+        bleedRatio: meta.bleedRatio ?? config.exportBleedRatio,
+        fileName: loaded.fileName,
+      };
+      dispatch({ type: 'ADD_LAYER', layer: bitmapLayer });
+      showToast('Arte do Pattern Studio detectada — alinhada 1:1 automaticamente!');
+      return;
+    }
+
+    const targetSize = Math.max(40, config.tileSize * 0.7);
+    const aspect = loaded.naturalWidth / Math.max(1, loaded.naturalHeight);
+    const w = aspect >= 1 ? targetSize : targetSize * aspect;
+    const h = aspect >= 1 ? targetSize / aspect : targetSize;
+    const bitmapLayer: BitmapLayer = {
+      id: createLayerId('bmp'),
+      slotId: selectedSlotId,
+      name: loaded.fileName.replace(/\.[^.]+$/, '') || 'Imagem',
+      visible: true,
+      locked: false,
+      opacity: 1,
+      transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+      fillEnabled: false,
+      fillColor: '#ffffff',
+      strokeEnabled: false,
+      strokeColor: '#ffffff',
+      strokeWidth: 0,
+      kind: 'bitmap',
+      dataUrl: loaded.dataUrl,
+      naturalWidth: loaded.naturalWidth,
+      naturalHeight: loaded.naturalHeight,
+      width: w,
+      height: h,
+      autoAligned: false,
+      fileName: loaded.fileName,
+    };
+    dispatch({ type: 'ADD_LAYER', layer: bitmapLayer });
+    showToast('Imagem livre inserida — use Selecionar (V) para mover ou escalar.');
+  };
+
   const activeSlot = tiling.slots.find((s) => s.id === selectedSlotId) ?? tiling.slots[0];
   const cursorStyle =
     activeTool === 'pan' || spacePressed
@@ -1533,7 +1636,18 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       : 'crosshair';
 
   return (
-    <div ref={containerRef} className="canvas-stage">
+    <div
+      ref={containerRef}
+      className="canvas-stage"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setIsDragOver(true);
+        }
+      }}
+      onDragLeave={() => setIsDragOver(false)}
+      onDrop={(e) => void handleDrop(e)}
+    >
       {activeTool === 'pen' && (
         <div className="tool-floating-bar">
           <span>
@@ -1632,6 +1746,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         <span style={{ color: 'var(--border-strong)' }}>|</span>
         <span>{tiling.instances.length} tiles</span>
       </div>
+
+      {isDragOver && (
+        <div className="drop-overlay">
+          <span>Solte a imagem PNG / JPG / WebP aqui</span>
+          <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+            Templates do Pattern Studio encaixam 1:1 automaticamente
+          </span>
+        </div>
+      )}
+
+      {toastMsg && <div className="canvas-toast">{toastMsg}</div>}
     </div>
   );
 };

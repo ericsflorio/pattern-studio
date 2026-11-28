@@ -22,6 +22,7 @@ import {
   traceBezierPath,
   tracePrimitivePath,
 } from './bezierUtils.ts';
+import { getCachedImage } from './imageCache.ts';
 import { applyMat, matIdentity, matMultiply } from './math2d.ts';
 
 export interface EditorOverlayState {
@@ -59,6 +60,12 @@ export interface RenderOptions {
   view: ViewSettings;
   selectedSlotId: string;
   overlay?: EditorOverlayState;
+  /** When true, leaves canvas transparent instead of filling config.backgroundColor (PNG export). */
+  transparentBackground?: boolean;
+  /** When true, skips filling tile background polygons (useful for transparent exports). */
+  skipTileFills?: boolean;
+  /** Callback invoked when an async BitmapLayer image finishes decoding. */
+  onImageLoaded?: () => void;
 }
 
 /** Traces a closed polygon path on a 2D Canvas context. */
@@ -166,12 +173,28 @@ function drawPatternLayer(
   ctx: CanvasRenderingContext2D,
   layer: PatternLayer,
   config: PatternConfig,
-  instanceAlpha: number
+  instanceAlpha: number,
+  onImageLoaded?: () => void
 ): void {
   const layerMat = getLayerTransformMatrix(layer.transform);
   ctx.save();
   ctx.transform(layerMat.a, layerMat.b, layerMat.c, layerMat.d, layerMat.tx, layerMat.ty);
   ctx.globalAlpha = instanceAlpha * layer.opacity;
+
+  if (layer.kind === 'bitmap') {
+    const img = getCachedImage(layer.dataUrl, onImageLoaded);
+    if (img) {
+      ctx.drawImage(
+        img,
+        -layer.width * 0.5,
+        -layer.height * 0.5,
+        layer.width,
+        layer.height
+      );
+    }
+    ctx.restore();
+    return;
+  }
 
   if (layer.kind === 'primitive') {
     tracePrimitivePath(ctx, layer);
@@ -564,14 +587,31 @@ export function renderPatternCanvas(
   ctx: CanvasRenderingContext2D,
   opts: RenderOptions
 ): void {
-  const { width, height, dpr, config, tiling, camera, view, selectedSlotId, overlay } = opts;
+  const {
+    width,
+    height,
+    dpr,
+    config,
+    tiling,
+    camera,
+    view,
+    selectedSlotId,
+    overlay,
+    transparentBackground,
+    skipTileFills,
+    onImageLoaded,
+  } = opts;
 
   ctx.save();
   ctx.scale(dpr, dpr);
 
-  // Background fill
-  ctx.fillStyle = config.backgroundColor;
-  ctx.fillRect(0, 0, width, height);
+  // Background fill (or transparent clear for PNG export)
+  if (!transparentBackground) {
+    ctx.fillStyle = config.backgroundColor;
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    ctx.clearRect(0, 0, width, height);
+  }
 
   // World-to-screen camera transform
   ctx.translate(width / 2 + camera.x, height / 2 + camera.y);
@@ -616,32 +656,34 @@ export function renderPatternCanvas(
   // -------------------------------------------------------------------------
   // PASS 1: Tile polygon/Bezier background fills
   // -------------------------------------------------------------------------
-  for (const inst of orderedInstances) {
-    const slot = slotMap.get(inst.slotId);
-    if (!slot) continue;
-    const alpha = inst.isPrimary ? 1 : view.ghostOpacity;
-    if (alpha <= 0.005) continue;
+  if (!skipTileFills) {
+    for (const inst of orderedInstances) {
+      const slot = slotMap.get(inst.slotId);
+      if (!slot) continue;
+      const alpha = inst.isPrimary ? 1 : view.ghostOpacity;
+      if (alpha <= 0.005) continue;
 
-    ctx.save();
-    ctx.transform(
-      inst.transform.a,
-      inst.transform.b,
-      inst.transform.c,
-      inst.transform.d,
-      inst.transform.tx,
-      inst.transform.ty
-    );
-    ctx.globalAlpha = alpha;
-    const fill = config.alternatingColoring
-      ? config.alternatingPalette[
-          ((inst.colorIndex % paletteLen) + paletteLen) % paletteLen
-        ]
-      : (config.slotColors[slot.id] ?? slot.defaultFill);
+      ctx.save();
+      ctx.transform(
+        inst.transform.a,
+        inst.transform.b,
+        inst.transform.c,
+        inst.transform.d,
+        inst.transform.tx,
+        inst.transform.ty
+      );
+      ctx.globalAlpha = alpha;
+      const fill = config.alternatingColoring
+        ? config.alternatingPalette[
+            ((inst.colorIndex % paletteLen) + paletteLen) % paletteLen
+          ]
+        : (config.slotColors[slot.id] ?? slot.defaultFill);
 
-    traceSlotOutline(ctx, slot);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.restore();
+      traceSlotOutline(ctx, slot);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -710,10 +752,10 @@ export function renderPatternCanvas(
         ctx.transform(sym.a, sym.b, sym.c, sym.d, sym.tx, sym.ty);
 
         for (const layer of slotLayers) {
-          drawPatternLayer(ctx, layer, config, alpha);
+          drawPatternLayer(ctx, layer, config, alpha, onImageLoaded);
         }
         if (hasDraftInSlot && overlay?.draftLayer) {
-          drawPatternLayer(ctx, overlay.draftLayer, config, alpha * 0.9);
+          drawPatternLayer(ctx, overlay.draftLayer, config, alpha * 0.9, onImageLoaded);
         }
         if (
           hasFreehandInSlot &&

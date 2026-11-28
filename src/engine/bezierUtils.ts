@@ -212,6 +212,12 @@ export function sampleBezierPoints(
 
 /** Computes tight layer-local bounding box for selection gizmo and alignment. */
 export function getLayerLocalBounds(layer: PatternLayer): Bounds2D {
+  if (layer.kind === 'bitmap') {
+    const hw = Math.abs(layer.width) * 0.5;
+    const hh = Math.abs(layer.height) * 0.5;
+    return { minX: -hw, minY: -hh, maxX: hw, maxY: hh };
+  }
+
   if (layer.kind === 'primitive') {
     const hw = Math.abs(layer.width) * 0.5;
     const hh =
@@ -273,6 +279,12 @@ export function hitTestLayer(
   const localTol =
     Math.max(strokeTolerance, layer.strokeEnabled ? layer.strokeWidth * 0.5 + 3 : 4) /
     Math.max(0.15, avgScale);
+
+  if (layer.kind === 'bitmap') {
+    const hw = Math.abs(layer.width) * 0.5 + localTol * 0.25;
+    const hh = Math.abs(layer.height) * 0.5 + localTol * 0.25;
+    return Math.abs(localPt.x) <= hw && Math.abs(localPt.y) <= hh;
+  }
 
   if (layer.kind === 'primitive') {
     const pts = samplePrimitivePoints(layer);

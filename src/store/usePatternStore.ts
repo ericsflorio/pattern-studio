@@ -8,6 +8,7 @@ import {
 import type {
   ActiveTool,
   BezierAnchor,
+  Bounds2D,
   CameraState,
   ColorSwatch,
   DemoMotifStyle,
@@ -83,6 +84,7 @@ export const INITIAL_PATTERN_CONFIG: PatternConfig = {
   layers: [],
   swatches: DEFAULT_SWATCHES,
   clipToSlot: false,
+  exportBleedRatio: 0.15,
 };
 
 const INITIAL_STATE: PatternEditorState = {
@@ -161,7 +163,21 @@ type Action =
   | { type: 'UPDATE_ESCHER_EDGE_TRANSIENT'; curveKey: string; anchors: BezierAnchor[] }
   | { type: 'RESET_ESCHER_EDGES' }
   | { type: 'RANDOMIZE_ESCHER_EDGES' }
-  | { type: 'APPLY_ESCHER_PALETTE'; palette: string[]; count: 2 | 3 | 4 };
+  | { type: 'APPLY_ESCHER_PALETTE'; palette: string[]; count: 2 | 3 | 4 }
+  | {
+      type: 'REPLACE_BITMAP_DATA';
+      layerId: string;
+      dataUrl: string;
+      naturalWidth: number;
+      naturalHeight: number;
+      fileName?: string;
+    }
+  | {
+      type: 'REALIGN_BITMAP_TO_SLOT';
+      layerId: string;
+      slotBounds: Bounds2D;
+      bleedRatio: number;
+    };
 
 const MOTIF_ORDER: DemoMotifStyle[] = ['rings', 'directional', 'botanical', 'none'];
 
@@ -521,6 +537,41 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
         alternatingColorCount: action.count,
         alternatingPalette: action.palette,
       });
+
+    case 'REPLACE_BITMAP_DATA': {
+      const nextLayers = state.config.layers.map((l) =>
+        l.id === action.layerId && l.kind === 'bitmap'
+          ? {
+              ...l,
+              dataUrl: action.dataUrl,
+              naturalWidth: action.naturalWidth,
+              naturalHeight: action.naturalHeight,
+              fileName: action.fileName ?? l.fileName,
+            }
+          : l
+      );
+      return withHistory(state, { ...state.config, layers: nextLayers });
+    }
+
+    case 'REALIGN_BITMAP_TO_SLOT': {
+      const cx = (action.slotBounds.minX + action.slotBounds.maxX) * 0.5;
+      const cy = (action.slotBounds.minY + action.slotBounds.maxY) * 0.5;
+      const w = action.slotBounds.maxX - action.slotBounds.minX;
+      const h = action.slotBounds.maxY - action.slotBounds.minY;
+      const nextLayers = state.config.layers.map((l) =>
+        l.id === action.layerId && l.kind === 'bitmap'
+          ? {
+              ...l,
+              width: w,
+              height: h,
+              autoAligned: true,
+              bleedRatio: action.bleedRatio,
+              transform: { x: cx, y: cy, scaleX: 1, scaleY: 1, rotation: 0 },
+            }
+          : l
+      );
+      return withHistory(state, { ...state.config, layers: nextLayers });
+    }
 
     default:
       return state;

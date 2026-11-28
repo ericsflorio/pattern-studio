@@ -16,6 +16,16 @@ import {
   createDefaultEscherCurve,
   getEscherMasterEdges,
 } from '../src/engine/escherEngine.ts';
+import {
+  computeMinimalRectangularRepeat,
+  computeSlotExportBox,
+} from '../src/export/pngExporter.ts';
+import {
+  extractPatternStudioMeta,
+  injectPatternStudioMeta,
+  isPngBytes,
+} from '../src/export/pngMetadata.ts';
+import { exportPatternToSvg } from '../src/export/svgExporter.ts';
 import { BASE_GRID_META } from '../src/engine/gridEngine.ts';
 import { MULTI_POLYGON_META } from '../src/engine/multiTileEngine.ts';
 import { WALLPAPER_GROUPS_META } from '../src/engine/symmetryEngine.ts';
@@ -287,8 +297,93 @@ for (const meta of ESCHER_PRESETS_META) {
   }
 }
 
+// 6. Phase 4 Checks: PNG Metadata Round-Trip, Minimal Rectangular Repeat, and SVG Exporter
+const minimalPng = new Uint8Array([
+  137, 80, 78, 71, 13, 10, 26, 10, // PNG signature
+  0, 0, 0, 13, 73, 72, 68, 82, // IHDR len=13 + 'IHDR'
+  0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, // 1x1 RGBA
+  0x1f, 0x15, 0xc4, 0x89, // IHDR CRC
+  0, 0, 0, 0, 73, 69, 78, 68, 0xae, 0x42, 0x60, 0x82, // IEND
+]);
+
+const testMeta = {
+  version: 1 as const,
+  exportKind: 'slot-template' as const,
+  slotId: 'slot-a',
+  slotBounds: { minX: -120, minY: -120, maxX: 120, maxY: 120 },
+  bleedRatio: 0.15,
+  tileSize: 160,
+  category: 'escher' as const,
+  presetId: 'escher-hex-c3',
+};
+
+const taggedPng = injectPatternStudioMeta(minimalPng, testMeta);
+assert(isPngBytes(taggedPng), 'Tagged PNG lost signature');
+const extractedMeta = extractPatternStudioMeta(taggedPng);
+assert(extractedMeta !== null, 'Failed to extract PatternStudioMeta from tagged PNG');
+assert(
+  extractedMeta?.slotId === testMeta.slotId &&
+    extractedMeta?.bleedRatio === testMeta.bleedRatio &&
+    extractedMeta?.presetId === testMeta.presetId &&
+    extractedMeta?.slotBounds?.minX === -120 &&
+    extractedMeta?.slotBounds?.maxX === 120,
+  'Extracted PatternStudioMeta mismatch'
+);
+
+// Verify computeMinimalRectangularRepeat across all periodic tilings
+const repeatTestConfigs: Array<{ name: string; cfg: PatternConfig }> = [
+  {
+    name: 'brick-h(0.5)',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'grid-symmetry', useWallpaperPreset: false, gridType: 'brick-h', brickOffset: 0.5 },
+  },
+  {
+    name: 'hex-pointy',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'grid-symmetry', useWallpaperPreset: false, gridType: 'hex-pointy' },
+  },
+  ...MULTI_POLYGON_META.filter((m) => !m.id.startsWith('penrose')).map((m) => ({
+    name: `multi:${m.code}`,
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'multi-polygon' as const, multiPolygonPreset: m.id },
+  })),
+  ...ESCHER_PRESETS_META.map((m) => ({
+    name: `escher:${m.code}`,
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'escher' as const, escherPreset: m.id },
+  })),
+];
+
+for (const item of repeatTestConfigs) {
+  const res = resolveTiling(item.cfg, TEST_BOUNDS);
+  assert(res.basisU !== undefined && res.basisV !== undefined, `${item.name}: missing basis`);
+  const rep = computeMinimalRectangularRepeat(res.basisU!, res.basisV!);
+  assert(rep.exact, `${item.name}: expected exact minimal rectangular repeat`);
+  assert(rep.width > 10 && rep.height > 10, `${item.name}: invalid repeat size`);
+}
+
+// Verify SVG export on an Escher config containing both primitive + Bezier path layers
+const svgTestConfig: PatternConfig = {
+  ...INITIAL_PATTERN_CONFIG,
+  category: 'escher',
+  escherPreset: 'escher-hex-c3',
+  layers: [rectLayer, pathLayer],
+};
+const svgProbe = resolveTiling(svgTestConfig, TEST_BOUNDS);
+const bleedBox = computeSlotExportBox(svgProbe.slots[0], 0.15);
+assert(bleedBox.maxX > bleedBox.minX && bleedBox.maxY > bleedBox.minY, 'Invalid slot export box');
+
+for (const mode of ['pattern-sheet', 'seamless-repeat', 'slot-template'] as const) {
+  const svgOut = exportPatternToSvg(svgTestConfig, {
+    mode,
+    width: 800,
+    height: 600,
+    includeGuides: true,
+  });
+  assert(svgOut.includes('<svg') && svgOut.includes('</svg>'), `SVG ${mode} invalid root`);
+  assert(svgOut.includes('<path'), `SVG ${mode} missing path elements`);
+  assert(!svgOut.includes('NaN'), `SVG ${mode} contains NaN`);
+}
+console.log(`OK   Phase 4 PNG Metadata, ${repeatTestConfigs.length} Seamless Repeats & 3 SVG modes passed`);
+
 if (failures > 0) {
   throw new Error(`Verification FAILED with ${failures} error(s).`);
 } else {
-  console.log('\nAll Phase 1 + Phase 2 + Phase 3 geometry, Bezier, and Escher checks passed!');
+  console.log('\nAll Phase 1 + Phase 2 + Phase 3 + Phase 4 checks passed!');
 }

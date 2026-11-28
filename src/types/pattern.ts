@@ -4,6 +4,7 @@
  * Phase 2: Drawing Tools (Primitives, Bezier Paths, Freehand-to-Bezier),
  *          Layers, Global Linked Swatches, and Undo/Redo History.
  * Phase 3: M.C. Escher Mode (Paired Bezier Edges, Heesch Rules & Multi-Slot Escher).
+ * Phase 4: Bitmap Layers, 1:1 Photoshop Auto-Alignment Metadata & Multi-Size PNG/SVG Export.
  */
 
 /** 2D point or vector (analogous to UnityEngine.Vector2). */
@@ -126,6 +127,18 @@ export interface EscherEdgeGuide {
   anchorsSlot: BezierAnchor[];
 }
 
+/** Embedded PNG tEXt metadata written on Template/Art exports for 1:1 round-trip alignment. */
+export interface PatternStudioPngMeta {
+  version: 1;
+  exportKind: 'slot-template' | 'slot-art' | 'seamless-repeat' | 'pattern-sheet';
+  slotId?: string;
+  slotBounds?: Bounds2D;
+  bleedRatio?: number;
+  tileSize: number;
+  category: PatternCategory;
+  presetId: string;
+}
+
 /** Per-cell transform override used in the 2x2 or 3x3 Custom Tile Matrix (Truchet-style patterns). */
 export interface TileMatrixCell {
   rotationSteps: number;
@@ -143,7 +156,7 @@ export interface TileMatrixConfig {
 /** Built-in test motifs used to verify symmetry, rotation, and seamless edge continuity. */
 export type DemoMotifStyle = 'none' | 'directional' | 'rings' | 'botanical';
 
-/** Available editor tools across Phases 1–3. */
+/** Available editor tools across Phases 1–4. */
 export type ActiveTool =
   | 'select'
   | 'node'
@@ -231,8 +244,24 @@ export interface PathLayer extends BaseLayer {
   closed: boolean;
 }
 
-/** Union of all drawable layer types (will expand with BitmapLayer in Phase 4). */
-export type PatternLayer = PrimitiveLayer | PathLayer;
+/** Imported bitmap image layer (supports free external images & 1:1 auto-aligned Photoshop round-trip). */
+export interface BitmapLayer extends BaseLayer {
+  kind: 'bitmap';
+  dataUrl: string;
+  naturalWidth: number;
+  naturalHeight: number;
+  /** World-unit width inside the TileSlot coordinate space. */
+  width: number;
+  /** World-unit height inside the TileSlot coordinate space. */
+  height: number;
+  /** True when aligned 1:1 with a Template/Bleed box for seamless round-trip. */
+  autoAligned: boolean;
+  bleedRatio?: number;
+  fileName?: string;
+}
+
+/** Union of all drawable layer types. */
+export type PatternLayer = PrimitiveLayer | PathLayer | BitmapLayer;
 
 /** Complete user-editable configuration of the current pattern project. */
 export interface PatternConfig {
@@ -274,12 +303,14 @@ export interface PatternConfig {
   /** Built-in visual verification motif drawn inside tiles. */
   demoMotif: DemoMotifStyle;
 
-  /** Phase 2: User-drawn layers attached to specific TileSlots. */
+  /** User-drawn vector & bitmap layers attached to specific TileSlots. */
   layers: PatternLayer[];
-  /** Phase 2: Global linked color swatches. */
+  /** Global linked color swatches. */
   swatches: ColorSwatch[];
   /** When false (default), shapes crossing tile edges wrap seamlessly into neighbors. */
   clipToSlot: boolean;
+  /** Default bleed ratio (e.g. 0.15 = 15%) for Photoshop Template exports & fallback 1:1 reimport. */
+  exportBleedRatio: number;
 }
 
 /**

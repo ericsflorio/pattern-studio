@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Crop,
+  Download,
   Eye,
   EyeOff,
   Grid,
@@ -19,12 +20,14 @@ interface TopBarProps {
   tilingDescription: string;
   slotCount: number;
   isPeriodic: boolean;
+  onOpenExport: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   tilingDescription,
   slotCount,
   isPeriodic,
+  onOpenExport,
 }) => {
   const { state, dispatch } = usePatternStore();
   const { camera, view, config, historyPast, historyFuture } = state;
@@ -42,7 +45,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="brand-mark">
           <Grid size={17} color="#38bdf8" />
           <span>Pattern Studio</span>
-          <span className="brand-badge">Fase 3</span>
+          <span className="brand-badge">Fase 4</span>
         </div>
 
         <div className="status-pill" title={tilingDescription}>
@@ -95,7 +98,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 patch: { ghostOpacity: parseFloat(e.target.value) },
               })
             }
-            style={{ width: 68 }}
+            style={{ width: 62 }}
           />
           <span className="mono" style={{ fontSize: 11, width: 32, textAlign: 'right' }}>
             {Math.round(view.ghostOpacity * 100)}%
@@ -173,7 +176,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             alignItems: 'center',
             gap: 3,
             paddingLeft: 6,
+            paddingRight: 6,
             borderLeft: '1px solid var(--border-subtle)',
+            borderRight: '1px solid var(--border-subtle)',
           }}
         >
           <button
@@ -204,6 +209,16 @@ export const TopBar: React.FC<TopBarProps> = ({
             <RotateCcw size={13} />
           </button>
         </div>
+
+        <button
+          className="btn btn-primary btn-xs"
+          style={{ padding: '5px 10px', fontSize: 11.5 }}
+          onClick={onOpenExport}
+          title="Exportar PNG em múltiplos tamanhos, Template Photoshop ou SVG vetorial"
+        >
+          <Download size={13} />
+          <span>Exportar</span>
+        </button>
       </div>
     </header>
   );

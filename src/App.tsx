@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CanvasViewport } from './components/CanvasViewport.tsx';
+import { ExportModal } from './components/ExportModal.tsx';
 import { InspectorPanel } from './components/InspectorPanel.tsx';
 import { ToolRail } from './components/ToolRail.tsx';
 import { TopBar } from './components/TopBar.tsx';
@@ -17,6 +18,7 @@ const DEFAULT_BOUNDS: Bounds2D = {
 const StudioWorkspace: React.FC = () => {
   const { state } = usePatternStore();
   const [viewportBounds, setViewportBounds] = useState<Bounds2D>(DEFAULT_BOUNDS);
+  const [isExportOpen, setIsExportOpen] = useState(false);
 
   const tiling = useMemo(
     () => resolveTiling(state.config, viewportBounds),
@@ -29,6 +31,7 @@ const StudioWorkspace: React.FC = () => {
         tilingDescription={tiling.description ?? 'Pattern Studio'}
         slotCount={tiling.slots.length}
         isPeriodic={tiling.isPeriodic}
+        onOpenExport={() => setIsExportOpen(true)}
       />
 
       <div className="studio-workspace">
@@ -42,6 +45,14 @@ const StudioWorkspace: React.FC = () => {
           isPeriodic={tiling.isPeriodic}
         />
       </div>
+
+      {isExportOpen && (
+        <ExportModal
+          slots={tiling.slots}
+          isPeriodic={tiling.isPeriodic}
+          onClose={() => setIsExportOpen(false)}
+        />
+      )}
     </div>
   );
 };
