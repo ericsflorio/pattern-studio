@@ -3,7 +3,7 @@
  * Phase 1: Grids, 17 Wallpaper Groups, 15 Multi-Polygon Tilings.
  * Phase 2: Drawing Tools (Primitives, Bezier Paths, Freehand-to-Bezier),
  *          Layers, Global Linked Swatches, and Undo/Redo History.
- * Clean extension hooks remain for Phases 3–5 (Escher edges, bitmaps, storage/export).
+ * Phase 3: M.C. Escher Mode (Paired Bezier Edges, Heesch Rules & Multi-Slot Escher).
  */
 
 /** 2D point or vector (analogous to UnityEngine.Vector2). */
@@ -36,7 +36,7 @@ export interface Bounds2D {
 }
 
 /** High-level pattern mode. */
-export type PatternCategory = 'grid-symmetry' | 'multi-polygon';
+export type PatternCategory = 'grid-symmetry' | 'multi-polygon' | 'escher';
 
 /** All 9 base single-polygon lattice grid types. */
 export type BaseGridType =
@@ -93,6 +93,39 @@ export type MultiPolygonPresetId =
   | 'penrose-p3'
   | 'penrose-p2';
 
+/** All 9 M.C. Escher edge-paired tessellation presets. */
+export type EscherPresetId =
+  | 'escher-sq-t'
+  | 'escher-sq-g'
+  | 'escher-sq-gg'
+  | 'escher-sq-c'
+  | 'escher-sq-c4'
+  | 'escher-hex-c3'
+  | 'escher-hex-t'
+  | 'escher-tri-c6'
+  | 'escher-multi-488';
+
+/** Edge pairing transformation rule in Escher Mode. */
+export type EscherRuleKind = 'T' | 'G' | 'C' | 'R';
+
+/** Metadata + slot-local Bezier anchors for a single Escher tile edge (master or partner). */
+export interface EscherEdgeGuide {
+  /** Storage key `${presetId}:${edgeId}` used in config.escherEdgeCurves. */
+  curveKey: string;
+  edgeId: string;
+  slotId: string;
+  isMaster: boolean;
+  ruleKind: EscherRuleKind;
+  color: string;
+  /** Base undeformed edge endpoints in owning slot-local coordinates. */
+  start: Vec2;
+  end: Vec2;
+  /** True when ruleKind === 'C' (master spans u in [0..0.5], auto-rotated 180° onto [0.5..1]). */
+  isHalfEdge: boolean;
+  /** Mapped cubic Bezier anchors of this edge in slot-local coordinates. */
+  anchorsSlot: BezierAnchor[];
+}
+
 /** Per-cell transform override used in the 2x2 or 3x3 Custom Tile Matrix (Truchet-style patterns). */
 export interface TileMatrixCell {
   rotationSteps: number;
@@ -110,10 +143,11 @@ export interface TileMatrixConfig {
 /** Built-in test motifs used to verify symmetry, rotation, and seamless edge continuity. */
 export type DemoMotifStyle = 'none' | 'directional' | 'rings' | 'botanical';
 
-/** Available editor tools in Phase 2. */
+/** Available editor tools across Phases 1–3. */
 export type ActiveTool =
   | 'select'
   | 'node'
+  | 'escher'
   | 'pan'
   | 'pen'
   | 'freehand'
@@ -208,6 +242,14 @@ export interface PatternConfig {
   useWallpaperPreset: boolean;
   multiPolygonPreset: MultiPolygonPresetId;
 
+  /** Phase 3: Active M.C. Escher edge-paired preset. */
+  escherPreset: EscherPresetId;
+  /**
+   * Phase 3: Master edge Bezier curves stored in normalized (u, v) edge space
+   * keyed by `${presetId}:${edgeId}`.
+   */
+  escherEdgeCurves: Record<string, BezierAnchor[]>;
+
   /** Base size / scale of the tile in world pixels (default 160). */
   tileSize: number;
   /** Height/width ratio for rectangular, brick, and parallelogram grids. */
@@ -226,6 +268,7 @@ export interface PatternConfig {
 
   /** Escher-style figure-ground alternating coloring across neighbor tiles. */
   alternatingColoring: boolean;
+  alternatingColorCount: 2 | 3 | 4;
   alternatingPalette: string[];
 
   /** Built-in visual verification motif drawn inside tiles. */
@@ -246,8 +289,10 @@ export interface PatternConfig {
 export interface TileSlot {
   id: string;
   name: string;
-  /** Vertices centered around the slot's own centroid (0, 0) in slot-local coordinates. */
+  /** Vertices centered around the base polygon's centroid (0, 0) in slot-local coordinates. */
   polygon: Vec2[];
+  /** Optional smooth Bezier boundary used by Escher Mode tiles. */
+  bezierOutline?: BezierAnchor[];
   defaultFill: string;
 }
 
@@ -288,6 +333,8 @@ export interface TilingResult {
    * When present, motifs and layers inside each cell are replicated through every transform.
    */
   intraTileTransforms?: Mat2D[];
+  /** Phase 3: Escher master/partner edge guides on primary tiles. */
+  escherEdgeGuides?: EscherEdgeGuide[];
   /** Human-readable info badge about the active tiling. */
   description?: string;
 }

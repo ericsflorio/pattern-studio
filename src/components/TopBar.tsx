@@ -42,7 +42,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="brand-mark">
           <Grid size={17} color="#38bdf8" />
           <span>Pattern Studio</span>
-          <span className="brand-badge">Fase 2</span>
+          <span className="brand-badge">Fase 3</span>
         </div>
 
         <div className="status-pill" title={tilingDescription}>

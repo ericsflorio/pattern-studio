@@ -1,7 +1,13 @@
 import React, { createContext, useContext, useMemo, useReducer } from 'react';
 import { createLayerId } from '../engine/bezierUtils.ts';
+import {
+  createRandomEscherCurve,
+  createStraightEscherCurve,
+  getEscherMasterEdges,
+} from '../engine/escherEngine.ts';
 import type {
   ActiveTool,
+  BezierAnchor,
   CameraState,
   ColorSwatch,
   DemoMotifStyle,
@@ -30,6 +36,7 @@ export interface PatternEditorState {
   selectedSlotId: string;
   selectedLayerId: string | null;
   selectedAnchorIndex: number | null;
+  selectedEscherNode: { curveKey: string; anchorIndex: number } | null;
   clipboardLayer: PatternLayer | null;
   activeTool: ActiveTool;
   freehandSmoothness: number;
@@ -51,6 +58,8 @@ export const INITIAL_PATTERN_CONFIG: PatternConfig = {
   wallpaperGroup: 'p4m',
   useWallpaperPreset: true,
   multiPolygonPreset: 'arch-4-8-8',
+  escherPreset: 'escher-hex-c3',
+  escherEdgeCurves: {},
   tileSize: 160,
   aspectRatio: 1,
   brickOffset: 0.5,
@@ -68,6 +77,7 @@ export const INITIAL_PATTERN_CONFIG: PatternConfig = {
     'slot-c': '#7a4b3a',
   },
   alternatingColoring: false,
+  alternatingColorCount: 3,
   alternatingPalette: ['#26466d', '#d97745', '#2a7b6f', '#6b4d8a'],
   demoMotif: 'rings',
   layers: [],
@@ -83,6 +93,7 @@ const INITIAL_STATE: PatternEditorState = {
   selectedSlotId: 'slot-a',
   selectedLayerId: null,
   selectedAnchorIndex: null,
+  selectedEscherNode: null,
   clipboardLayer: null,
   activeTool: 'select',
   freehandSmoothness: 4,
@@ -127,6 +138,7 @@ type Action =
   | { type: 'SELECT_SLOT'; slotId: string }
   | { type: 'SELECT_LAYER'; layerId: string | null; anchorIndex?: number | null }
   | { type: 'SELECT_ANCHOR'; index: number | null }
+  | { type: 'SELECT_ESCHER_NODE'; node: { curveKey: string; anchorIndex: number } | null }
   | { type: 'SET_TOOL'; tool: ActiveTool }
   | { type: 'SET_FREEHAND_SMOOTHNESS'; value: number }
   | { type: 'UPDATE_VIEW'; patch: Partial<ViewSettings> }
@@ -144,7 +156,12 @@ type Action =
   | { type: 'PASTE_LAYER' }
   | { type: 'ADD_SWATCH'; hex?: string; name?: string }
   | { type: 'UPDATE_SWATCH'; id: string; patch: Partial<ColorSwatch> }
-  | { type: 'DELETE_SWATCH'; id: string };
+  | { type: 'DELETE_SWATCH'; id: string }
+  | { type: 'UPDATE_ESCHER_EDGE'; curveKey: string; anchors: BezierAnchor[] }
+  | { type: 'UPDATE_ESCHER_EDGE_TRANSIENT'; curveKey: string; anchors: BezierAnchor[] }
+  | { type: 'RESET_ESCHER_EDGES' }
+  | { type: 'RANDOMIZE_ESCHER_EDGES' }
+  | { type: 'APPLY_ESCHER_PALETTE'; palette: string[]; count: 2 | 3 | 4 };
 
 const MOTIF_ORDER: DemoMotifStyle[] = ['rings', 'directional', 'botanical', 'none'];
 
@@ -231,6 +248,9 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
     case 'SELECT_ANCHOR':
       return { ...state, selectedAnchorIndex: action.index };
 
+    case 'SELECT_ESCHER_NODE':
+      return { ...state, selectedEscherNode: action.node };
+
     case 'SET_TOOL':
       return { ...state, activeTool: action.tool };
 
@@ -269,6 +289,7 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
         historyFuture: [state.config, ...state.historyFuture].slice(0, MAX_HISTORY),
         selectedLayerId: layerStillExists ? state.selectedLayerId : null,
         selectedAnchorIndex: null,
+        selectedEscherNode: null,
       };
     }
 
@@ -286,6 +307,7 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
         historyFuture: nextFuture,
         selectedLayerId: layerStillExists ? state.selectedLayerId : null,
         selectedAnchorIndex: null,
+        selectedEscherNode: null,
       };
     }
 
@@ -446,6 +468,59 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
         layers: nextLayers,
       });
     }
+
+    case 'UPDATE_ESCHER_EDGE':
+      return withHistory(state, {
+        ...state.config,
+        escherEdgeCurves: {
+          ...state.config.escherEdgeCurves,
+          [action.curveKey]: action.anchors,
+        },
+      });
+
+    case 'UPDATE_ESCHER_EDGE_TRANSIENT':
+      return {
+        ...state,
+        config: {
+          ...state.config,
+          escherEdgeCurves: {
+            ...state.config.escherEdgeCurves,
+            [action.curveKey]: action.anchors,
+          },
+        },
+      };
+
+    case 'RESET_ESCHER_EDGES': {
+      const masters = getEscherMasterEdges(state.config.escherPreset);
+      const nextCurves = { ...state.config.escherEdgeCurves };
+      for (const m of masters) {
+        nextCurves[m.curveKey] = createStraightEscherCurve(m.ruleKind);
+      }
+      return {
+        ...withHistory(state, { ...state.config, escherEdgeCurves: nextCurves }),
+        selectedEscherNode: null,
+      };
+    }
+
+    case 'RANDOMIZE_ESCHER_EDGES': {
+      const masters = getEscherMasterEdges(state.config.escherPreset);
+      const nextCurves = { ...state.config.escherEdgeCurves };
+      for (const m of masters) {
+        nextCurves[m.curveKey] = createRandomEscherCurve(m.ruleKind);
+      }
+      return {
+        ...withHistory(state, { ...state.config, escherEdgeCurves: nextCurves }),
+        selectedEscherNode: null,
+      };
+    }
+
+    case 'APPLY_ESCHER_PALETTE':
+      return withHistory(state, {
+        ...state.config,
+        alternatingColoring: true,
+        alternatingColorCount: action.count,
+        alternatingPalette: action.palette,
+      });
 
     default:
       return state;

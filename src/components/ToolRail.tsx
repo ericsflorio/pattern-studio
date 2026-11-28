@@ -9,6 +9,7 @@ import {
   MousePointer2,
   PenTool,
   Pencil,
+  Puzzle,
   Spline,
   Square,
   Star,
@@ -27,6 +28,7 @@ interface ToolButtonDef {
 const NAV_TOOLS: ToolButtonDef[] = [
   { id: 'select', label: 'Selecionar / Transformar', shortcut: 'V', icon: <MousePointer2 size={17} /> },
   { id: 'node', label: 'Editar Nós Bezier', shortcut: 'A', icon: <Spline size={17} /> },
+  { id: 'escher', label: 'Esculpir Borda Escher', shortcut: 'E', icon: <Puzzle size={17} /> },
   { id: 'pan', label: 'Mover Câmera (Pan)', shortcut: 'H', icon: <Hand size={17} /> },
 ];
 
@@ -90,8 +92,8 @@ export const ToolRail: React.FC = () => {
         <Eye size={16} />
       </button>
 
-      <div className="rail-badge" title="Fase 2: Desenho, Bezier, Camadas e Paleta Global">
-        F2
+      <div className="rail-badge" title="Fase 3: Modo M.C. Escher">
+        F3
       </div>
     </aside>
   );

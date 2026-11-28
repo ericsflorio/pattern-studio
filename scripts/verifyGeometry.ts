@@ -1,5 +1,5 @@
 /**
- * Automated geometry, area-conservation, and Phase 2 Bezier/HitTest verification script.
+ * Automated geometry, area-conservation, Bezier, and Escher verification script.
  * Run with: node scripts/verifyGeometry.ts
  */
 
@@ -11,6 +11,11 @@ import {
   sampleBezierPoints,
   splitBezierSegment,
 } from '../src/engine/bezierUtils.ts';
+import {
+  ESCHER_PRESETS_META,
+  createDefaultEscherCurve,
+  getEscherMasterEdges,
+} from '../src/engine/escherEngine.ts';
 import { BASE_GRID_META } from '../src/engine/gridEngine.ts';
 import { MULTI_POLYGON_META } from '../src/engine/multiTileEngine.ts';
 import { WALLPAPER_GROUPS_META } from '../src/engine/symmetryEngine.ts';
@@ -230,13 +235,60 @@ const pathLayer: PathLayer = {
 };
 assert(hitTestLayer(pathLayer, { x: 0, y: 0 }, 4), 'hitTestLayer missed closed Bezier center');
 assert(!hitTestLayer(pathLayer, { x: 200, y: 200 }, 4), 'hitTestLayer false positive outside closed Bezier');
-
 console.log(
   `OK   Phase 2 Bezier/HitTest checks passed (freehand anchors=${fitted.anchors.length}, area=${fittedArea.toFixed(0)})`
 );
 
+// 5. Phase 3 Checks: All 9 Escher Presets with asymmetric curved deformations
+for (const meta of ESCHER_PRESETS_META) {
+  const masters = getEscherMasterEdges(meta.id);
+  const customCurves: Record<string, BezierAnchor[]> = {};
+  masters.forEach((m, idx) => {
+    // Use non-zero asymmetric curved edges (including varied amplitudes)
+    const curve = createDefaultEscherCurve(m.ruleKind, idx + (idx % 3));
+    if (curve.length >= 3 && m.ruleKind !== 'C') {
+      curve[1].pos.x += 0.07;
+      curve[1].pos.y += idx % 2 === 0 ? 0.05 : -0.04;
+    }
+    customCurves[m.curveKey] = curve;
+  });
+
+  const cfg: PatternConfig = {
+    ...INITIAL_PATTERN_CONFIG,
+    category: 'escher',
+    escherPreset: meta.id,
+    escherEdgeCurves: customCurves,
+  };
+  const res = verifyCommonResult(`Escher[${meta.id}]`, cfg);
+  assert(
+    (res.escherEdgeGuides?.length ?? 0) >= 3,
+    `Escher[${meta.id}]: missing escherEdgeGuides`
+  );
+  for (const s of res.slots) {
+    assert(
+      (s.bezierOutline?.length ?? 0) >= 4,
+      `Escher[${meta.id}] (${s.id}): missing bezierOutline`
+    );
+  }
+
+  if (res.basisU && res.basisV && res.unitCellPlacements) {
+    const cellArea = Math.abs(res.basisU.x * res.basisV.y - res.basisU.y * res.basisV.x);
+    const slotMap = new Map(res.slots.map((s) => [s.id, s]));
+    const sumArea = res.unitCellPlacements.reduce(
+      (acc, p) => acc + polygonArea(applyMatToPolygon(p.transform, slotMap.get(p.slotId)!.polygon)),
+      0
+    );
+    const ratio = sumArea / cellArea;
+    assert(
+      Math.abs(ratio - 1) < 1e-3,
+      `Escher[${meta.id}]: curved area conservation ratio ${ratio.toFixed(6)} !== 1.0`
+    );
+    console.log(`OK   Escher ${meta.code.padEnd(12)} slots=${res.slots.length} areaRatio=${ratio.toFixed(6)}`);
+  }
+}
+
 if (failures > 0) {
   throw new Error(`Verification FAILED with ${failures} error(s).`);
 } else {
-  console.log('\nAll Phase 1 + Phase 2 geometry and Bezier checks passed!');
+  console.log('\nAll Phase 1 + Phase 2 + Phase 3 geometry, Bezier, and Escher checks passed!');
 }

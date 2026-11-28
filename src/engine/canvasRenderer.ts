@@ -3,6 +3,7 @@ import type {
   BezierAnchor,
   CameraState,
   DemoMotifStyle,
+  EscherEdgeGuide,
   Mat2D,
   PatternConfig,
   PatternLayer,
@@ -14,6 +15,7 @@ import type {
   ViewSettings,
 } from '../types/pattern.ts';
 import {
+  evalCubicBezier,
   getLayerLocalBounds,
   getLayerTransformMatrix,
   resolveLayerColor,
@@ -26,6 +28,7 @@ export interface EditorOverlayState {
   activeTool: ActiveTool;
   selectedLayer: PatternLayer | null;
   selectedAnchorIndex: number | null;
+  selectedEscherNode?: { curveKey: string; anchorIndex: number } | null;
   /** Draft layer preview while dragging a new primitive. */
   draftLayer: PatternLayer | null;
   /** In-progress Pen anchors in the active slot's local coordinates. */
@@ -67,6 +70,15 @@ function tracePolygon(ctx: CanvasRenderingContext2D, pts: readonly Vec2[]): void
     ctx.lineTo(pts[i].x, pts[i].y);
   }
   ctx.closePath();
+}
+
+/** Traces a TileSlot outline using true cubic Bezier curves when available (Escher Mode). */
+function traceSlotOutline(ctx: CanvasRenderingContext2D, slot: TileSlot): void {
+  if (slot.bezierOutline && slot.bezierOutline.length >= 3) {
+    traceBezierPath(ctx, slot.bezierOutline, true);
+  } else {
+    tracePolygon(ctx, slot.polygon);
+  }
 }
 
 /** Built-in verification motif drawn inside tiles when demoMotif !== 'none'. */
@@ -251,6 +263,150 @@ function drawSymmetryGuides(
   }
 }
 
+/** Draws color-coded Escher edge pairing guides, chevrons, and draggable Master Bezier handles. */
+function drawEscherEdgeGuides(
+  ctx: CanvasRenderingContext2D,
+  guides: readonly EscherEdgeGuide[],
+  primaryBySlot: Map<string, TileInstance>,
+  zoom: number,
+  isEscherTool: boolean,
+  selectedEscherNode?: { curveKey: string; anchorIndex: number } | null
+): void {
+  const invZ = 1 / Math.max(0.15, zoom);
+
+  for (const guide of guides) {
+    const primary = primaryBySlot.get(guide.slotId);
+    if (!primary) continue;
+
+    ctx.save();
+    ctx.transform(
+      primary.transform.a,
+      primary.transform.b,
+      primary.transform.c,
+      primary.transform.d,
+      primary.transform.tx,
+      primary.transform.ty
+    );
+
+    // 1. Colored edge stroke (solid for Master, dashed for Partner)
+    ctx.strokeStyle = guide.color;
+    ctx.lineWidth = (guide.isMaster ? 2.6 : 1.9) * invZ;
+    ctx.globalAlpha = guide.isMaster ? 0.95 : 0.72;
+    if (!guide.isMaster) {
+      ctx.setLineDash([5 * invZ, 4 * invZ]);
+    }
+    traceBezierPath(ctx, guide.anchorsSlot, false);
+    ctx.stroke();
+
+    // 2. Small directional chevron near edge midpoint to visualize orientation
+    const a0 = guide.anchorsSlot[0];
+    const a1 = guide.anchorsSlot[guide.anchorsSlot.length - 1];
+    if (a0 && a1) {
+      const midSeg = Math.floor((guide.anchorsSlot.length - 1) / 2);
+      const pA = guide.anchorsSlot[midSeg];
+      const pB = guide.anchorsSlot[midSeg + 1];
+      const pMid = evalCubicBezier(
+        pA.pos,
+        { x: pA.pos.x + pA.outHandle.x, y: pA.pos.y + pA.outHandle.y },
+        { x: pB.pos.x + pB.inHandle.x, y: pB.pos.y + pB.inHandle.y },
+        pB.pos,
+        0.5
+      );
+      const pNext = evalCubicBezier(
+        pA.pos,
+        { x: pA.pos.x + pA.outHandle.x, y: pA.pos.y + pA.outHandle.y },
+        { x: pB.pos.x + pB.inHandle.x, y: pB.pos.y + pB.inHandle.y },
+        pB.pos,
+        0.56
+      );
+      const ang = Math.atan2(pNext.y - pMid.y, pNext.x - pMid.x);
+      const ch = 4.5 * invZ;
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.translate(pMid.x, pMid.y);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(-ch, -ch * 0.75);
+      ctx.lineTo(ch * 0.6, 0);
+      ctx.lineTo(-ch, ch * 0.75);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Draggable Bezier handles & anchors on Master edges when Escher tool is active
+    if (isEscherTool && guide.isMaster) {
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      const anchors = guide.anchorsSlot;
+      for (let i = 0; i < anchors.length; i++) {
+        const a = anchors[i];
+        const isFirst = i === 0;
+        const isLast = i === anchors.length - 1;
+        const isLockedEndpoint = isFirst || (isLast && !guide.isHalfEdge);
+
+        // Draw tangent handles
+        if (!isFirst && Math.hypot(a.inHandle.x, a.inHandle.y) > 0.5) {
+          const hx = a.pos.x + a.inHandle.x;
+          const hy = a.pos.y + a.inHandle.y;
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 1.2 * invZ;
+          ctx.beginPath();
+          ctx.moveTo(a.pos.x, a.pos.y);
+          ctx.lineTo(hx, hy);
+          ctx.stroke();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(hx, hy, 3.6 * invZ, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        if (!isLast && Math.hypot(a.outHandle.x, a.outHandle.y) > 0.5) {
+          const hx = a.pos.x + a.outHandle.x;
+          const hy = a.pos.y + a.outHandle.y;
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 1.2 * invZ;
+          ctx.beginPath();
+          ctx.moveTo(a.pos.x, a.pos.y);
+          ctx.lineTo(hx, hy);
+          ctx.stroke();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(hx, hy, 3.6 * invZ, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        if (isLockedEndpoint) {
+          // Small hollow corner square so user sees endpoints are locked to vertices
+          const r = 3.2 * invZ;
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = guide.color;
+          ctx.lineWidth = 1.5 * invZ;
+          ctx.fillRect(a.pos.x - r, a.pos.y - r, r * 2, r * 2);
+          ctx.strokeRect(a.pos.x - r, a.pos.y - r, r * 2, r * 2);
+        } else {
+          const isSelected =
+            selectedEscherNode?.curveKey === guide.curveKey &&
+            selectedEscherNode.anchorIndex === i;
+          const r = (isSelected ? 5.2 : 4.3) * invZ;
+          ctx.fillStyle = isSelected ? '#fbbf24' : '#f8fafc';
+          ctx.strokeStyle = isSelected ? '#0f172a' : guide.color;
+          ctx.lineWidth = 1.7 * invZ;
+          ctx.beginPath();
+          ctx.arc(a.pos.x, a.pos.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+}
+
 /** Draws the Selection Transform Gizmo (bounding box, 8 scale handles, rotation handle) in world space. */
 function drawTransformGizmo(
   ctx: CanvasRenderingContext2D,
@@ -280,7 +436,6 @@ function drawTransformGizmo(
 
   const topMid = edgeMids[0];
   const centerWorld = applyMat(worldMat, { x: midX, y: midY });
-  // Direction perpendicular to top edge in world space (points outward toward top)
   const topDirRaw = {
     x: topMid.x - centerWorld.x,
     y: topMid.y - centerWorld.y,
@@ -302,20 +457,17 @@ function drawTransformGizmo(
   ctx.closePath();
   ctx.stroke();
 
-  // Stem to rotation handle
   ctx.beginPath();
   ctx.moveTo(topMid.x, topMid.y);
   ctx.lineTo(rotHandle.x, rotHandle.y);
   ctx.stroke();
 
-  // Rotation lollipop handle
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
   ctx.arc(rotHandle.x, rotHandle.y, 5 * invZ, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // 8 scale handles
   const hs = 4 * invZ;
   ctx.fillStyle = '#f8fafc';
   for (const pt of [...corners, ...edgeMids]) {
@@ -456,8 +608,13 @@ export function renderPatternCanvas(
     ...tiling.instances.filter((i) => i.isPrimary),
   ];
 
+  const paletteLen = Math.max(
+    1,
+    Math.min(config.alternatingColorCount ?? 4, config.alternatingPalette.length)
+  );
+
   // -------------------------------------------------------------------------
-  // PASS 1: Tile polygon background fills (drawn before layers for seamless wrap)
+  // PASS 1: Tile polygon/Bezier background fills
   // -------------------------------------------------------------------------
   for (const inst of orderedInstances) {
     const slot = slotMap.get(inst.slotId);
@@ -477,13 +634,11 @@ export function renderPatternCanvas(
     ctx.globalAlpha = alpha;
     const fill = config.alternatingColoring
       ? config.alternatingPalette[
-          ((inst.colorIndex % config.alternatingPalette.length) +
-            config.alternatingPalette.length) %
-            config.alternatingPalette.length
+          ((inst.colorIndex % paletteLen) + paletteLen) % paletteLen
         ]
       : (config.slotColors[slot.id] ?? slot.defaultFill);
 
-    tracePolygon(ctx, slot.polygon);
+    traceSlotOutline(ctx, slot);
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.restore();
@@ -521,10 +676,9 @@ export function renderPatternCanvas(
       inst.transform.ty
     );
 
-    // Optional Demo Motif (clipped inside polygon)
     if (config.demoMotif !== 'none') {
       ctx.save();
-      tracePolygon(ctx, slot.polygon);
+      traceSlotOutline(ctx, slot);
       ctx.clip();
       ctx.globalAlpha = alpha;
 
@@ -544,11 +698,10 @@ export function renderPatternCanvas(
       ctx.restore();
     }
 
-    // User-drawn layers (unclipped by default for seamless wrap-around!)
     if (slotLayers.length > 0 || hasDraftInSlot || hasFreehandInSlot) {
       ctx.save();
       if (config.clipToSlot) {
-        tracePolygon(ctx, slot.polygon);
+        traceSlotOutline(ctx, slot);
         ctx.clip();
       }
 
@@ -562,7 +715,11 @@ export function renderPatternCanvas(
         if (hasDraftInSlot && overlay?.draftLayer) {
           drawPatternLayer(ctx, overlay.draftLayer, config, alpha * 0.9);
         }
-        if (hasFreehandInSlot && overlay?.freehandDraft && overlay.freehandDraft.points.length > 1) {
+        if (
+          hasFreehandInSlot &&
+          overlay?.freehandDraft &&
+          overlay.freehandDraft.points.length > 1
+        ) {
           ctx.save();
           ctx.globalAlpha = alpha;
           ctx.strokeStyle = overlay.freehandDraft.strokeColor;
@@ -588,7 +745,7 @@ export function renderPatternCanvas(
   }
 
   // -------------------------------------------------------------------------
-  // PASS 3: Outlines, symmetry guides, selection gizmos, and Bezier overlays
+  // PASS 3: Outlines, symmetry guides, Escher paired edges & gizmos
   // -------------------------------------------------------------------------
   if (view.showGuides || view.showSlotOutlines) {
     for (const inst of orderedInstances) {
@@ -604,7 +761,7 @@ export function renderPatternCanvas(
         inst.transform.tx,
         inst.transform.ty
       );
-      tracePolygon(ctx, slot.polygon);
+      traceSlotOutline(ctx, slot);
       if (inst.isPrimary) {
         const isSelected = inst.slotId === selectedSlotId;
         ctx.globalAlpha = 1;
@@ -628,8 +785,23 @@ export function renderPatternCanvas(
     drawSymmetryGuides(ctx, tiling.guides, camera.zoom);
   }
 
+  if (
+    tiling.escherEdgeGuides &&
+    tiling.escherEdgeGuides.length > 0 &&
+    (view.showGuides || overlay?.activeTool === 'escher')
+  ) {
+    drawEscherEdgeGuides(
+      ctx,
+      tiling.escherEdgeGuides,
+      primaryBySlot,
+      camera.zoom,
+      overlay?.activeTool === 'escher',
+      overlay?.selectedEscherNode
+    );
+  }
+
   // Active layer gizmo or node editor overlay
-  if (overlay?.selectedLayer) {
+  if (overlay?.selectedLayer && overlay.activeTool !== 'escher') {
     const primary = primaryBySlot.get(overlay.selectedLayer.slotId);
     if (primary) {
       if (
@@ -696,7 +868,7 @@ export function renderPatternCanvas(
 
   // Snap point indicator
   if (overlay?.snapWorldPt) {
-    const invZ = 1 / Math.max(0.15, zoomOrSafe(camera.zoom));
+    const invZ = 1 / Math.max(0.15, camera.zoom);
     ctx.save();
     ctx.strokeStyle = '#fbbf24';
     ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
@@ -709,8 +881,4 @@ export function renderPatternCanvas(
   }
 
   ctx.restore();
-}
-
-function zoomOrSafe(zoom: number): number {
-  return Math.max(0.15, zoom);
 }

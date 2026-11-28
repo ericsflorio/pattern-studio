@@ -11,6 +11,10 @@ import {
 } from '../engine/bezierUtils.ts';
 import { renderPatternCanvas } from '../engine/canvasRenderer.ts';
 import {
+  slotToNormalizedDelta,
+  slotToNormalizedPoint,
+} from '../engine/escherEngine.ts';
+import {
   applyMat,
   matInvert,
   matMultiply,
@@ -23,6 +27,7 @@ import type {
   ActiveTool,
   BezierAnchor,
   Bounds2D,
+  EscherEdgeGuide,
   PathLayer,
   PatternLayer,
   PrimitiveKind,
@@ -128,6 +133,19 @@ type DragMode =
       slotId: string;
       anchorIndex: number;
       which: 'in' | 'out';
+    }
+  | {
+      kind: 'escher-anchor';
+      guide: EscherEdgeGuide;
+      anchorIndex: number;
+      normAnchors: BezierAnchor[];
+    }
+  | {
+      kind: 'escher-handle';
+      guide: EscherEdgeGuide;
+      anchorIndex: number;
+      which: 'in' | 'out';
+      normAnchors: BezierAnchor[];
     };
 
 /** Snaps a slot-local point to the slot's center, vertices, or edge midpoints. */
@@ -160,6 +178,16 @@ function snapSlotPoint(
   return { point: best, snapped };
 }
 
+/** Extracts normalized (u, v) anchors from a Master EscherEdgeGuide. */
+function guideToNormalizedAnchors(guide: EscherEdgeGuide): BezierAnchor[] {
+  return guide.anchorsSlot.map((a) => ({
+    pos: slotToNormalizedPoint(guide.start, guide.end, a.pos),
+    inHandle: slotToNormalizedDelta(guide.start, guide.end, a.inHandle),
+    outHandle: slotToNormalizedDelta(guide.start, guide.end, a.outHandle),
+    symmetric: a.symmetric,
+  }));
+}
+
 export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   tiling,
   onViewportBoundsChange,
@@ -172,6 +200,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     selectedSlotId,
     selectedLayerId,
     selectedAnchorIndex,
+    selectedEscherNode,
     activeTool,
     freehandSmoothness,
   } = state;
@@ -219,7 +248,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     [tiling.slots]
   );
 
-  // Observe container resize
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -283,7 +311,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     [penDraft, config.layers.length, config.swatches, dispatch]
   );
 
-  // Cancel or clear drafts if user switches away from Pen/Freehand
   useEffect(() => {
     if (activeTool !== 'pen' && penDraft) {
       setPenDraft(null);
@@ -352,6 +379,26 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       }
 
       if ((key === 'delete' || key === 'backspace') && !ctrl) {
+        // Delete interior Escher anchor if selected
+        if (activeTool === 'escher' && selectedEscherNode && tiling.escherEdgeGuides) {
+          const guide = tiling.escherEdgeGuides.find(
+            (g) => g.isMaster && g.curveKey === selectedEscherNode.curveKey
+          );
+          if (guide) {
+            const norm = guideToNormalizedAnchors(guide);
+            const idx = selectedEscherNode.anchorIndex;
+            if (norm.length > 2 && idx > 0 && idx < norm.length - 1) {
+              e.preventDefault();
+              dispatch({
+                type: 'UPDATE_ESCHER_EDGE',
+                curveKey: guide.curveKey,
+                anchors: norm.filter((_, i) => i !== idx),
+              });
+              dispatch({ type: 'SELECT_ESCHER_NODE', node: null });
+              return;
+            }
+          }
+        }
         if (
           activeTool === 'node' &&
           selectedLayer?.kind === 'path' &&
@@ -380,6 +427,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (ctrl) return;
       if (key === 'v') dispatch({ type: 'SET_TOOL', tool: 'select' });
       else if (key === 'a') dispatch({ type: 'SET_TOOL', tool: 'node' });
+      else if (key === 'e') dispatch({ type: 'SET_TOOL', tool: 'escher' });
       else if (key === 'h') dispatch({ type: 'SET_TOOL', tool: 'pan' });
       else if (key === 'p') dispatch({ type: 'SET_TOOL', tool: 'pen' });
       else if (key === 'b') dispatch({ type: 'SET_TOOL', tool: 'freehand' });
@@ -420,6 +468,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     selectedLayer,
     selectedLayerId,
     selectedAnchorIndex,
+    selectedEscherNode,
+    tiling.escherEdgeGuides,
     view.showGuides,
     view.snapEnabled,
     config.alternatingColoring,
@@ -448,6 +498,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         activeTool,
         selectedLayer,
         selectedAnchorIndex,
+        selectedEscherNode,
         draftLayer,
         penDraft,
         freehandDraft,
@@ -464,6 +515,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     activeTool,
     selectedLayer,
     selectedAnchorIndex,
+    selectedEscherNode,
     draftLayer,
     penDraft,
     freehandDraft,
@@ -575,6 +627,135 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (e.button !== 0) return;
     const worldPt = screenToWorld(e.clientX, e.clientY);
 
+    // 0. ESCHER SCULPTING TOOL
+    if (activeTool === 'escher' && tiling.escherEdgeGuides) {
+      const invZ = 1 / Math.max(0.2, camera.zoom);
+      const tol = 9 * invZ;
+      const masterGuides = tiling.escherEdgeGuides.filter((g) => g.isMaster);
+
+      // Hit-test Master Bezier handles first
+      for (const guide of masterGuides) {
+        const primary = primaryBySlot.get(guide.slotId);
+        if (!primary) continue;
+        const anchors = guide.anchorsSlot;
+        for (let i = 0; i < anchors.length; i++) {
+          const a = anchors[i];
+          if (i > 0 && Math.hypot(a.inHandle.x, a.inHandle.y) > 0.5) {
+            const inW = applyMat(primary.transform, {
+              x: a.pos.x + a.inHandle.x,
+              y: a.pos.y + a.inHandle.y,
+            });
+            if (vecDist(worldPt, inW) <= tol) {
+              dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+              dispatch({
+                type: 'SELECT_ESCHER_NODE',
+                node: { curveKey: guide.curveKey, anchorIndex: i },
+              });
+              dragRef.current = {
+                kind: 'escher-handle',
+                guide,
+                anchorIndex: i,
+                which: 'in',
+                normAnchors: guideToNormalizedAnchors(guide),
+              };
+              return;
+            }
+          }
+          if (
+            i < anchors.length - 1 &&
+            Math.hypot(a.outHandle.x, a.outHandle.y) > 0.5
+          ) {
+            const outW = applyMat(primary.transform, {
+              x: a.pos.x + a.outHandle.x,
+              y: a.pos.y + a.outHandle.y,
+            });
+            if (vecDist(worldPt, outW) <= tol) {
+              dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+              dispatch({
+                type: 'SELECT_ESCHER_NODE',
+                node: { curveKey: guide.curveKey, anchorIndex: i },
+              });
+              dragRef.current = {
+                kind: 'escher-handle',
+                guide,
+                anchorIndex: i,
+                which: 'out',
+                normAnchors: guideToNormalizedAnchors(guide),
+              };
+              return;
+            }
+          }
+        }
+      }
+
+      // Hit-test interior anchor points on Master edges
+      for (const guide of masterGuides) {
+        const primary = primaryBySlot.get(guide.slotId);
+        if (!primary) continue;
+        const anchors = guide.anchorsSlot;
+        for (let i = 1; i < anchors.length - 1; i++) {
+          const pW = applyMat(primary.transform, anchors[i].pos);
+          if (vecDist(worldPt, pW) <= tol) {
+            dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+            dispatch({
+              type: 'SELECT_ESCHER_NODE',
+              node: { curveKey: guide.curveKey, anchorIndex: i },
+            });
+            dragRef.current = {
+              kind: 'escher-anchor',
+              guide,
+              anchorIndex: i,
+              normAnchors: guideToNormalizedAnchors(guide),
+            };
+            return;
+          }
+        }
+      }
+
+      // Hit-test clicking on a Master edge curve segment to insert a new control point
+      for (const guide of masterGuides) {
+        const slotPt = worldToSlot(worldPt, guide.slotId);
+        const segHit = hitTestBezierSegment(
+          guide.anchorsSlot,
+          false,
+          slotPt,
+          8 * invZ
+        );
+        if (segHit) {
+          const norm = guideToNormalizedAnchors(guide);
+          const nextNorm = splitBezierSegment(
+            norm,
+            false,
+            segHit.segmentIndex,
+            segHit.t
+          );
+          const insertedIdx = segHit.segmentIndex + 1;
+          // Give inserted node small smooth handles if it came out flat
+          const inserted = nextNorm[insertedIdx];
+          if (
+            Math.hypot(inserted.inHandle.x, inserted.inHandle.y) < 0.01 &&
+            Math.hypot(inserted.outHandle.x, inserted.outHandle.y) < 0.01
+          ) {
+            inserted.inHandle = { x: -0.08, y: 0 };
+            inserted.outHandle = { x: 0.08, y: 0 };
+            inserted.symmetric = true;
+          }
+          dispatch({
+            type: 'UPDATE_ESCHER_EDGE',
+            curveKey: guide.curveKey,
+            anchors: nextNorm,
+          });
+          dispatch({
+            type: 'SELECT_ESCHER_NODE',
+            node: { curveKey: guide.curveKey, anchorIndex: insertedIdx },
+          });
+          return;
+        }
+      }
+
+      dispatch({ type: 'SELECT_ESCHER_NODE', node: null });
+    }
+
     // 1. PRIMITIVE CREATION TOOLS
     if (isPrimitiveTool(activeTool)) {
       const slot = slotMap.get(selectedSlotId);
@@ -651,7 +832,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           const invZ = 1 / Math.max(0.2, camera.zoom);
           const tol = 9 * invZ;
 
-          // Check handles first
           for (let i = 0; i < selectedLayer.anchors.length; i++) {
             const a = selectedLayer.anchors[i];
             const inW = applyMat(slotToWorldMat, {
@@ -694,7 +874,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             }
           }
 
-          // Check anchor positions
           for (let i = 0; i < selectedLayer.anchors.length; i++) {
             const a = selectedLayer.anchors[i];
             const pW = applyMat(slotToWorldMat, a.pos);
@@ -711,7 +890,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             }
           }
 
-          // Check clicking directly on a curve segment to insert a new node
           if (worldToLayerMat) {
             const layerLocalPt = applyMat(worldToLayerMat, worldPt);
             const segHit = hitTestBezierSegment(
@@ -738,10 +916,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           }
         }
       }
-      // Fallback: let user click another PathLayer to select it for node editing
     }
 
-    // 5. SELECT TOOL (or fallback from Node tool): Gizmo handles first
+    // 5. SELECT TOOL: Gizmo handles first
     if (activeTool === 'select' && selectedLayer && !selectedLayer.locked) {
       const handle = hitTestGizmoHandle(worldPt, selectedLayer);
       if (handle) {
@@ -783,27 +960,29 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       }
     }
 
-    // Hit-test layers on primary tiles (topmost layer first)
-    const strokeTol = 8 / Math.max(0.2, camera.zoom);
-    for (let i = config.layers.length - 1; i >= 0; i--) {
-      const layer = config.layers[i];
-      if (!layer.visible || layer.locked) continue;
-      const slotPt = worldToSlot(worldPt, layer.slotId);
-      if (hitTestLayer(layer, slotPt, strokeTol)) {
-        dispatch({ type: 'SELECT_SLOT', slotId: layer.slotId });
-        dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
-        if (activeTool === 'select') {
-          dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
-          dragRef.current = {
-            kind: 'move-layer',
-            layerId: layer.id,
-            slotId: layer.slotId,
-            startSlotPt: slotPt,
-            origX: layer.transform.x,
-            origY: layer.transform.y,
-          };
+    // Hit-test layers on primary tiles (when not in Escher sculpting mode)
+    if (activeTool !== 'escher') {
+      const strokeTol = 8 / Math.max(0.2, camera.zoom);
+      for (let i = config.layers.length - 1; i >= 0; i--) {
+        const layer = config.layers[i];
+        if (!layer.visible || layer.locked) continue;
+        const slotPt = worldToSlot(worldPt, layer.slotId);
+        if (hitTestLayer(layer, slotPt, strokeTol)) {
+          dispatch({ type: 'SELECT_SLOT', slotId: layer.slotId });
+          dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+          if (activeTool === 'select') {
+            dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+            dragRef.current = {
+              kind: 'move-layer',
+              layerId: layer.id,
+              slotId: layer.slotId,
+              startSlotPt: slotPt,
+              origX: layer.transform.x,
+              origY: layer.transform.y,
+            };
+          }
+          return;
         }
-        return;
       }
     }
 
@@ -833,6 +1012,62 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       dispatch({
         type: 'SET_CAMERA',
         camera: { ...camera, x: drag.camX + dx, y: drag.camY + dy },
+      });
+      return;
+    }
+
+    if (drag.kind === 'escher-anchor') {
+      const slotPt = worldToSlot(worldPt, drag.guide.slotId);
+      const normPt = slotToNormalizedPoint(drag.guide.start, drag.guide.end, slotPt);
+      const maxU = drag.guide.isHalfEdge ? 0.48 : 0.96;
+      const clampedPos = {
+        x: Math.max(0.04, Math.min(maxU, normPt.x)),
+        y: Math.max(-0.42, Math.min(0.42, normPt.y)),
+      };
+      const nextNorm = drag.normAnchors.map((a, i) =>
+        i === drag.anchorIndex ? { ...a, pos: clampedPos } : a
+      );
+      dispatch({
+        type: 'UPDATE_ESCHER_EDGE_TRANSIENT',
+        curveKey: drag.guide.curveKey,
+        anchors: nextNorm,
+      });
+      return;
+    }
+
+    if (drag.kind === 'escher-handle') {
+      const slotPt = worldToSlot(worldPt, drag.guide.slotId);
+      const normPt = slotToNormalizedPoint(drag.guide.start, drag.guide.end, slotPt);
+      const anchor = drag.normAnchors[drag.anchorIndex];
+      const delta = {
+        x: Math.max(-0.4, Math.min(0.4, normPt.x - anchor.pos.x)),
+        y: Math.max(-0.4, Math.min(0.4, normPt.y - anchor.pos.y)),
+      };
+      const isInterior =
+        drag.anchorIndex > 0 && drag.anchorIndex < drag.normAnchors.length - 1;
+      const keepSym = isInterior && anchor.symmetric && !e.altKey;
+
+      const nextNorm = drag.normAnchors.map((a, i) => {
+        if (i !== drag.anchorIndex) return a;
+        if (drag.which === 'out') {
+          return {
+            ...a,
+            symmetric: keepSym,
+            outHandle: delta,
+            inHandle: keepSym ? { x: -delta.x, y: -delta.y } : a.inHandle,
+          };
+        }
+        return {
+          ...a,
+          symmetric: keepSym,
+          inHandle: delta,
+          outHandle: keepSym ? { x: -delta.x, y: -delta.y } : a.outHandle,
+        };
+      });
+      dispatch({
+        type: 'UPDATE_ESCHER_EDGE_TRANSIENT',
+        curveKey: drag.guide.curveKey,
+        anchors: nextNorm,
       });
       return;
     }
@@ -1067,7 +1302,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
-    // Hover feedback for Pen rubber-band and snap indicator
     if (activeTool === 'pen' && penDraft) {
       const slot = slotMap.get(penDraft.slotId);
       const rawSlotPt = worldToSlot(worldPt, penDraft.slotId);
@@ -1111,7 +1345,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         };
         dispatch({ type: 'ADD_LAYER', layer: committed });
       } else {
-        // Click without dragging creates a convenient default-sized primitive
         const sizeDef = Math.max(28, config.tileSize * 0.34);
         const committed: PrimitiveLayer = {
           id: createLayerId('prim'),
@@ -1186,7 +1419,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
 
     if (drag.kind === 'scale-layer' && selectedLayer) {
-      // Ensure non-degenerate scaling on commit
       if (
         Math.abs(selectedLayer.transform.scaleX) < 0.05 ||
         Math.abs(selectedLayer.transform.scaleY) < 0.05
@@ -1214,7 +1446,35 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     const worldPt = screenToWorld(e.clientX, e.clientY);
 
-    // Double-click anchor in Node Edit toggles smooth vs sharp corner
+    // Double-click interior Escher anchor toggles smooth <-> sharp corner
+    if (activeTool === 'escher' && tiling.escherEdgeGuides) {
+      const tol = 9 / Math.max(0.2, camera.zoom);
+      for (const guide of tiling.escherEdgeGuides) {
+        if (!guide.isMaster) continue;
+        const primary = primaryBySlot.get(guide.slotId);
+        if (!primary) continue;
+        for (let i = 1; i < guide.anchorsSlot.length - 1; i++) {
+          const pW = applyMat(primary.transform, guide.anchorsSlot[i].pos);
+          if (vecDist(worldPt, pW) <= tol) {
+            const norm = guideToNormalizedAnchors(guide);
+            const cur = norm[i];
+            const isSharp =
+              Math.hypot(cur.inHandle.x, cur.inHandle.y) < 0.01 &&
+              Math.hypot(cur.outHandle.x, cur.outHandle.y) < 0.01;
+            norm[i] = isSharp
+              ? { ...cur, inHandle: { x: -0.1, y: 0 }, outHandle: { x: 0.1, y: 0 }, symmetric: true }
+              : { ...cur, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false };
+            dispatch({
+              type: 'UPDATE_ESCHER_EDGE',
+              curveKey: guide.curveKey,
+              anchors: norm,
+            });
+            return;
+          }
+        }
+      }
+    }
+
     if (activeTool === 'node' && selectedLayer?.kind === 'path') {
       const primary = primaryBySlot.get(selectedLayer.slotId);
       if (primary) {
@@ -1257,7 +1517,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       }
     }
 
-    // Double-click a PathLayer in Select tool enters Node Edit mode
     if (activeTool === 'select' && selectedLayer?.kind === 'path') {
       dispatch({ type: 'SET_TOOL', tool: 'node' });
     }
@@ -1275,7 +1534,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   return (
     <div ref={containerRef} className="canvas-stage">
-      {/* Contextual Floating Tool Bar for Pen & Freehand */}
       {activeTool === 'pen' && (
         <div className="tool-floating-bar">
           <span>
@@ -1321,6 +1579,22 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             <strong>Clique na curva</strong> adiciona nó •{' '}
             <strong>2x Clique no nó</strong> alterna quina/suave
           </span>
+        </div>
+      )}
+
+      {activeTool === 'escher' && (
+        <div className="tool-floating-bar">
+          {config.category === 'escher' ? (
+            <span>
+              <strong>Modo Escher:</strong> Arraste nós/alças das arestas sólidas •{' '}
+              <strong>Clique na aresta</strong> adiciona nó • <strong>Del</strong> remove nó
+            </span>
+          ) : (
+            <span>
+              <strong>Modo Escher:</strong> Abra a aba <strong>Escher</strong> à direita
+              para esculpir tesselações de bordas pareadas!
+            </span>
+          )}
         </div>
       )}
 

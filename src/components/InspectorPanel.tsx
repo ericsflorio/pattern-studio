@@ -1,13 +1,20 @@
 import React, { useState } from 'react';
 import {
+  Dices,
   FlipHorizontal,
   FlipVertical,
   Grid,
   Layers,
   PenTool,
+  Puzzle,
+  RotateCcw,
   RotateCw,
   Shapes,
 } from 'lucide-react';
+import {
+  ESCHER_PRESETS_META,
+  type EscherPresetGroup,
+} from '../engine/escherEngine.ts';
 import { BASE_GRID_META } from '../engine/gridEngine.ts';
 import { MULTI_POLYGON_META, type MultiPolygonGroup } from '../engine/multiTileEngine.ts';
 import { WALLPAPER_GROUPS_META } from '../engine/symmetryEngine.ts';
@@ -20,13 +27,26 @@ interface InspectorPanelProps {
   isPeriodic: boolean;
 }
 
-type InspectorTab = 'draw' | 'grids' | 'multi';
+type InspectorTab = 'draw' | 'grids' | 'multi' | 'escher';
 
 const MULTI_GROUP_TITLES: Record<MultiPolygonGroup, string> = {
   archimedean: '8 Tesselações Arquimedianas (Multi-Polígonos)',
   'classical-dual': 'Pentagonais, Duais & Islâmicos',
   'quasi-periodic': 'Quasi-Periódicos (Penrose)',
 };
+
+const ESCHER_GROUP_TITLES: Record<EscherPresetGroup, string> = {
+  square: 'Quadrados Escher',
+  'hex-tri': 'Hexágonos & Triângulos Escher',
+  multi: 'Multi-Polígono Escher',
+};
+
+const ESCHER_PALETTES: Array<{ name: string; count: 2 | 3 | 4; colors: string[] }> = [
+  { name: 'Escher Clássico', count: 3, colors: ['#1e3a5f', '#e2c799', '#8c3b2b', '#4f467a'] },
+  { name: 'Répteis', count: 3, colors: ['#2d6a4f', '#e9c46a', '#264653', '#e76f51'] },
+  { name: 'Oceano & Coral', count: 2, colors: ['#1d4e89', '#f79256', '#7dcfb6', '#fbd1a2'] },
+  { name: 'Noite & Ouro', count: 4, colors: ['#1a1f36', '#d4a373', '#3d5a80', '#98c1d9'] },
+];
 
 const MOTIF_LABELS: Array<{ id: DemoMotifStyle; label: string }> = [
   { id: 'rings', label: 'Anéis de Borda' },
@@ -44,8 +64,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const [activeTab, setActiveTab] = useState<InspectorTab>('draw');
 
   const isMultiCategory = config.category === 'multi-polygon';
+  const isGridsCategory = config.category === 'grid-symmetry';
+
   const showAspectSlider =
-    !isMultiCategory &&
+    isGridsCategory &&
     ((config.useWallpaperPreset &&
       ['p1', 'p2', 'pm', 'pg', 'cm', 'pmm', 'pmg', 'pgg', 'cmm'].includes(
         config.wallpaperGroup
@@ -56,12 +78,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         )));
 
   const showBrickSlider =
-    !isMultiCategory &&
+    isGridsCategory &&
     !config.useWallpaperPreset &&
     (config.gridType === 'brick-h' || config.gridType === 'brick-v');
 
   const showAngleSlider =
-    !isMultiCategory &&
+    isGridsCategory &&
     !config.useWallpaperPreset &&
     (config.gridType === 'rhombic' || config.gridType === 'parallelogram');
 
@@ -72,7 +94,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   return (
     <aside className="inspector-panel">
-      {/* Top 3 Tabs */}
+      {/* Top 4 Tabs */}
       <div className="tab-bar">
         <button
           className={`tab-btn ${activeTab === 'draw' ? 'active' : ''}`}
@@ -100,6 +122,28 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         >
           <Shapes size={13} />
           <span>Multi</span>
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'escher' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('escher');
+            const presetMeta = ESCHER_PRESETS_META.find(
+              (m) => m.id === config.escherPreset
+            );
+            dispatch({
+              type: 'UPDATE_CONFIG',
+              patch: {
+                category: 'escher',
+                alternatingColoring: true,
+                alternatingColorCount: presetMeta?.defaultColors ?? 3,
+                demoMotif: 'none',
+              },
+            });
+            dispatch({ type: 'SET_TOOL', tool: 'escher' });
+          }}
+        >
+          <Puzzle size={13} />
+          <span>Escher</span>
         </button>
       </div>
 
@@ -334,7 +378,142 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </>
         )}
 
-        {/* GEOMETRIC PARAMETERS (when on Grids or Multi tab) */}
+        {/* TAB 4: M.C. ESCHER MODE */}
+        {activeTab === 'escher' && (
+          <>
+            <div className="section-block">
+              <div className="section-title">Esculpir Arestas Pareadas</div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  className={`btn btn-xs ${state.activeTool === 'escher' ? 'active' : ''}`}
+                  style={{ flex: 1 }}
+                  onClick={() => dispatch({ type: 'SET_TOOL', tool: 'escher' })}
+                  title="Ativar ferramenta de esculpir bordas Escher (E)"
+                >
+                  <Puzzle size={12} />
+                  <span>Esculpir Bordas (E)</span>
+                </button>
+                <button
+                  className="btn btn-xs"
+                  onClick={() => dispatch({ type: 'RANDOMIZE_ESCHER_EDGES' })}
+                  title="Gerar variação orgânica aleatória nas bordas"
+                >
+                  <Dices size={12} />
+                  <span>Orgânica</span>
+                </button>
+                <button
+                  className="btn btn-xs"
+                  onClick={() => dispatch({ type: 'RESET_ESCHER_EDGES' })}
+                  title="Voltar todas as bordas para linhas retas"
+                >
+                  <RotateCcw size={12} />
+                  <span>Retas</span>
+                </button>
+              </div>
+              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                Arraste os pontos/alças das arestas sólidas coloridas ou clique na curva
+                para adicionar nós. Você pode trocar para <strong>Caneta (P)</strong>,{' '}
+                <strong>Mão Livre (B)</strong> ou <strong>Primitivas</strong> para
+                desenhar olhos e detalhes dentro do molde!
+              </div>
+            </div>
+
+            {(['square', 'hex-tri', 'multi'] as EscherPresetGroup[]).map((groupKey) => {
+              const items = ESCHER_PRESETS_META.filter((m) => m.group === groupKey);
+              return (
+                <div key={groupKey} className="section-block">
+                  <div className="section-title">{ESCHER_GROUP_TITLES[groupKey]}</div>
+                  <div className="preset-grid">
+                    {items.map((item) => (
+                      <button
+                        key={item.id}
+                        className={`preset-card ${
+                          config.escherPreset === item.id ? 'active' : ''
+                        }`}
+                        onClick={() => {
+                          dispatch({
+                            type: 'UPDATE_CONFIG',
+                            patch: {
+                              category: 'escher',
+                              escherPreset: item.id,
+                              alternatingColorCount: item.defaultColors,
+                            },
+                          });
+                          dispatch({ type: 'SELECT_SLOT', slotId: 'slot-a' });
+                          dispatch({ type: 'SELECT_ESCHER_NODE', node: null });
+                        }}
+                        title={item.description}
+                      >
+                        <span className="preset-code mono">{item.code}</span>
+                        <span className="preset-name">{item.label}</span>
+                        <span className="preset-sub">{item.description}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="section-block">
+              <div className="section-title">Paletas Escher (Figura-Fundo)</div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {([2, 3, 4] as const).map((cnt) => (
+                  <button
+                    key={cnt}
+                    className={`btn btn-xs ${
+                      config.alternatingColorCount === cnt ? 'active' : ''
+                    }`}
+                    style={{ flex: 1 }}
+                    onClick={() =>
+                      dispatch({
+                        type: 'UPDATE_CONFIG',
+                        patch: {
+                          alternatingColoring: true,
+                          alternatingColorCount: cnt,
+                        },
+                      })
+                    }
+                  >
+                    {cnt} Cores
+                  </button>
+                ))}
+              </div>
+              <div className="preset-grid">
+                {ESCHER_PALETTES.map((pal) => (
+                  <button
+                    key={pal.name}
+                    className="preset-card"
+                    onClick={() =>
+                      dispatch({
+                        type: 'APPLY_ESCHER_PALETTE',
+                        palette: pal.colors,
+                        count: pal.count,
+                      })
+                    }
+                  >
+                    <span className="preset-name">{pal.name}</span>
+                    <div style={{ display: 'flex', gap: 4, marginTop: 3 }}>
+                      {pal.colors.slice(0, pal.count).map((hex, i) => (
+                        <span
+                          key={i}
+                          style={{
+                            width: 14,
+                            height: 10,
+                            borderRadius: 2,
+                            background: hex,
+                            border: '1px solid rgba(255,255,255,0.2)',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* GEOMETRIC PARAMETERS (when not on Draw tab) */}
         {activeTab !== 'draw' && (
           <div className="section-block">
             <div className="section-title">Parâmetros da Malha</div>
@@ -469,7 +648,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </div>
         )}
 
-        {/* SLOTS & APPEARANCE (always available below) */}
+        {/* SLOTS & APPEARANCE */}
         <div className="section-block">
           <div className="section-title">
             <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -504,7 +683,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 12 }}>{slot.name}</div>
                     <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                      {slot.polygon.length} vértices
+                      {slot.bezierOutline
+                        ? `${slot.bezierOutline.length} nós Bezier`
+                        : `${slot.polygon.length} vértices`}
                     </div>
                   </div>
                   {isSelected && (
@@ -543,22 +724,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
           {config.alternatingColoring && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              {config.alternatingPalette.map((col, idx) => (
-                <input
-                  key={idx}
-                  type="color"
-                  className="color-input"
-                  value={col}
-                  onChange={(e) =>
-                    dispatch({
-                      type: 'SET_ALTERNATING_PALETTE_COLOR',
-                      index: idx,
-                      color: e.target.value,
-                    })
-                  }
-                  title={`Cor alternada ${idx + 1}`}
-                />
-              ))}
+              {config.alternatingPalette
+                .slice(0, config.alternatingColorCount)
+                .map((col, idx) => (
+                  <input
+                    key={idx}
+                    type="color"
+                    className="color-input"
+                    value={col}
+                    onChange={(e) =>
+                      dispatch({
+                        type: 'SET_ALTERNATING_PALETTE_COLOR',
+                        index: idx,
+                        color: e.target.value,
+                      })
+                    }
+                    title={`Cor alternada ${idx + 1}`}
+                  />
+                ))}
             </div>
           )}
 
