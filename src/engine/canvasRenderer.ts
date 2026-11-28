@@ -1,8 +1,11 @@
 import type {
+  ActiveTool,
+  BezierAnchor,
   CameraState,
   DemoMotifStyle,
   Mat2D,
   PatternConfig,
+  PatternLayer,
   SymmetryGuide,
   TileInstance,
   TileSlot,
@@ -10,7 +13,38 @@ import type {
   Vec2,
   ViewSettings,
 } from '../types/pattern.ts';
-import { matIdentity } from './math2d.ts';
+import {
+  getLayerLocalBounds,
+  getLayerTransformMatrix,
+  resolveLayerColor,
+  traceBezierPath,
+  tracePrimitivePath,
+} from './bezierUtils.ts';
+import { applyMat, matIdentity, matMultiply } from './math2d.ts';
+
+export interface EditorOverlayState {
+  activeTool: ActiveTool;
+  selectedLayer: PatternLayer | null;
+  selectedAnchorIndex: number | null;
+  /** Draft layer preview while dragging a new primitive. */
+  draftLayer: PatternLayer | null;
+  /** In-progress Pen anchors in the active slot's local coordinates. */
+  penDraft: {
+    slotId: string;
+    anchors: BezierAnchor[];
+    cursorSlotPt: Vec2 | null;
+    hoverClosingAnchor: boolean;
+  } | null;
+  /** In-progress Freehand points in the active slot's local coordinates. */
+  freehandDraft: {
+    slotId: string;
+    points: Vec2[];
+    strokeColor: string;
+    strokeWidth: number;
+  } | null;
+  /** World-space snap indicator dot. */
+  snapWorldPt: Vec2 | null;
+}
 
 export interface RenderOptions {
   width: number;
@@ -21,6 +55,7 @@ export interface RenderOptions {
   camera: CameraState;
   view: ViewSettings;
   selectedSlotId: string;
+  overlay?: EditorOverlayState;
 }
 
 /** Traces a closed polygon path on a 2D Canvas context. */
@@ -34,10 +69,7 @@ function tracePolygon(ctx: CanvasRenderingContext2D, pts: readonly Vec2[]): void
   ctx.closePath();
 }
 
-/**
- * Draws the built-in Phase 1 test motif inside a tile slot.
- * Helps verify rotation, mirror orientation, and seamless continuity across tile edges.
- */
+/** Built-in verification motif drawn inside tiles when demoMotif !== 'none'. */
 function drawDemoMotif(
   ctx: CanvasRenderingContext2D,
   slot: TileSlot,
@@ -47,7 +79,6 @@ function drawDemoMotif(
   if (motif === 'none') return;
 
   if (motif === 'directional') {
-    // Asymmetric arrow + offset dot so every rotation and mirror is immediately obvious
     ctx.save();
     ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
@@ -62,7 +93,6 @@ function drawDemoMotif(
     ctx.fill();
     ctx.stroke();
 
-    // Small side accent dot to reveal chirality (handedness / reflection)
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
     ctx.arc(scale * 0.15, -scale * 0.08, scale * 0.055, 0, Math.PI * 2);
@@ -72,16 +102,13 @@ function drawDemoMotif(
   }
 
   if (motif === 'rings') {
-    // Concentric rings + edge-crossing arcs to test seamless border continuity
     ctx.save();
     ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
     ctx.lineWidth = Math.max(1.5, scale * 0.025);
-
     ctx.beginPath();
     ctx.arc(0, 0, scale * 0.18, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Small semicircles centered on each polygon vertex to check vertex alignment
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
     for (const v of slot.polygon) {
       ctx.beginPath();
@@ -93,7 +120,6 @@ function drawDemoMotif(
   }
 
   if (motif === 'botanical') {
-    // Sweeping asymmetric leaf curve + stem that flows toward edges
     ctx.save();
     ctx.fillStyle = 'rgba(52, 211, 153, 0.72)';
     ctx.strokeStyle = 'rgba(236, 253, 245, 0.85)';
@@ -114,7 +140,6 @@ function drawDemoMotif(
   }
 }
 
-/** Estimates a good visual scale for motifs inside a polygon. */
 function estimateSlotRadius(pts: readonly Vec2[]): number {
   let maxD = 20;
   for (const p of pts) {
@@ -122,6 +147,55 @@ function estimateSlotRadius(pts: readonly Vec2[]): number {
     if (d > maxD) maxD = d;
   }
   return maxD;
+}
+
+/** Renders a single PatternLayer in its owning TileSlot's local space. */
+function drawPatternLayer(
+  ctx: CanvasRenderingContext2D,
+  layer: PatternLayer,
+  config: PatternConfig,
+  instanceAlpha: number
+): void {
+  const layerMat = getLayerTransformMatrix(layer.transform);
+  ctx.save();
+  ctx.transform(layerMat.a, layerMat.b, layerMat.c, layerMat.d, layerMat.tx, layerMat.ty);
+  ctx.globalAlpha = instanceAlpha * layer.opacity;
+
+  if (layer.kind === 'primitive') {
+    tracePrimitivePath(ctx, layer);
+    if (layer.fillEnabled && layer.primitive !== 'line') {
+      ctx.fillStyle = resolveLayerColor(
+        layer.fillColor,
+        layer.fillSwatchId,
+        config.swatches
+      );
+      ctx.fill();
+    }
+  } else {
+    traceBezierPath(ctx, layer.anchors, layer.closed);
+    if (layer.fillEnabled && layer.closed && layer.anchors.length >= 3) {
+      ctx.fillStyle = resolveLayerColor(
+        layer.fillColor,
+        layer.fillSwatchId,
+        config.swatches
+      );
+      ctx.fill();
+    }
+  }
+
+  if (layer.strokeEnabled && layer.strokeWidth > 0) {
+    ctx.strokeStyle = resolveLayerColor(
+      layer.strokeColor,
+      layer.strokeSwatchId,
+      config.swatches
+    );
+    ctx.lineWidth = layer.strokeWidth;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+
+  ctx.restore();
 }
 
 /** Draws mirror lines, glide lines, and rotation centers over the primary cell. */
@@ -155,7 +229,6 @@ function drawSymmetryGuides(
 
       ctx.beginPath();
       if (g.order === 2) {
-        // Diamond
         ctx.moveTo(0, -r);
         ctx.lineTo(r * 0.75, 0);
         ctx.lineTo(0, r);
@@ -178,29 +251,199 @@ function drawSymmetryGuides(
   }
 }
 
-/** Main HTML5 Canvas 2D render pass for Pattern Studio. */
+/** Draws the Selection Transform Gizmo (bounding box, 8 scale handles, rotation handle) in world space. */
+function drawTransformGizmo(
+  ctx: CanvasRenderingContext2D,
+  primaryTransform: Mat2D,
+  layer: PatternLayer,
+  zoom: number
+): void {
+  const bounds = getLayerLocalBounds(layer);
+  const worldMat = matMultiply(primaryTransform, getLayerTransformMatrix(layer.transform));
+  const invZ = 1 / Math.max(0.15, zoom);
+
+  const corners = [
+    applyMat(worldMat, { x: bounds.minX, y: bounds.minY }),
+    applyMat(worldMat, { x: bounds.maxX, y: bounds.minY }),
+    applyMat(worldMat, { x: bounds.maxX, y: bounds.maxY }),
+    applyMat(worldMat, { x: bounds.minX, y: bounds.maxY }),
+  ];
+
+  const midX = (bounds.minX + bounds.maxX) * 0.5;
+  const midY = (bounds.minY + bounds.maxY) * 0.5;
+  const edgeMids = [
+    applyMat(worldMat, { x: midX, y: bounds.minY }),
+    applyMat(worldMat, { x: bounds.maxX, y: midY }),
+    applyMat(worldMat, { x: midX, y: bounds.maxY }),
+    applyMat(worldMat, { x: bounds.minX, y: midY }),
+  ];
+
+  const topMid = edgeMids[0];
+  const centerWorld = applyMat(worldMat, { x: midX, y: midY });
+  // Direction perpendicular to top edge in world space (points outward toward top)
+  const topDirRaw = {
+    x: topMid.x - centerWorld.x,
+    y: topMid.y - centerWorld.y,
+  };
+  const topDirLen = Math.hypot(topDirRaw.x, topDirRaw.y) || 1;
+  const rotHandle = {
+    x: topMid.x + (topDirRaw.x / topDirLen) * 26 * invZ,
+    y: topMid.y + (topDirRaw.y / topDirLen) * 26 * invZ,
+  };
+
+  ctx.save();
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1.5 * invZ;
+  ctx.beginPath();
+  ctx.moveTo(corners[0].x, corners[0].y);
+  ctx.lineTo(corners[1].x, corners[1].y);
+  ctx.lineTo(corners[2].x, corners[2].y);
+  ctx.lineTo(corners[3].x, corners[3].y);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Stem to rotation handle
+  ctx.beginPath();
+  ctx.moveTo(topMid.x, topMid.y);
+  ctx.lineTo(rotHandle.x, rotHandle.y);
+  ctx.stroke();
+
+  // Rotation lollipop handle
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(rotHandle.x, rotHandle.y, 5 * invZ, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // 8 scale handles
+  const hs = 4 * invZ;
+  ctx.fillStyle = '#f8fafc';
+  for (const pt of [...corners, ...edgeMids]) {
+    ctx.fillRect(pt.x - hs, pt.y - hs, hs * 2, hs * 2);
+    ctx.strokeRect(pt.x - hs, pt.y - hs, hs * 2, hs * 2);
+  }
+
+  ctx.restore();
+}
+
+/** Draws Bezier anchor points and tangent handles in world space. */
+function drawBezierNodeOverlay(
+  ctx: CanvasRenderingContext2D,
+  slotTransform: Mat2D,
+  anchors: readonly BezierAnchor[],
+  zoom: number,
+  selectedAnchorIndex: number | null,
+  hoverClosingAnchor = false
+): void {
+  const invZ = 1 / Math.max(0.15, zoom);
+
+  ctx.save();
+  for (let i = 0; i < anchors.length; i++) {
+    const a = anchors[i];
+    const pW = applyMat(slotTransform, a.pos);
+    const inW = applyMat(slotTransform, {
+      x: a.pos.x + a.inHandle.x,
+      y: a.pos.y + a.inHandle.y,
+    });
+    const outW = applyMat(slotTransform, {
+      x: a.pos.x + a.outHandle.x,
+      y: a.pos.y + a.outHandle.y,
+    });
+
+    const hasIn = Math.hypot(a.inHandle.x, a.inHandle.y) > 0.5;
+    const hasOut = Math.hypot(a.outHandle.x, a.outHandle.y) > 0.5;
+
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 1.2 * invZ;
+    if (hasIn) {
+      ctx.beginPath();
+      ctx.moveTo(pW.x, pW.y);
+      ctx.lineTo(inW.x, inW.y);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(inW.x, inW.y, 3.6 * invZ, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (hasOut) {
+      ctx.beginPath();
+      ctx.moveTo(pW.x, pW.y);
+      ctx.lineTo(outW.x, outW.y);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(outW.x, outW.y, 3.6 * invZ, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    const isSelected = i === selectedAnchorIndex;
+    const r = (isSelected ? 5 : 4) * invZ;
+    ctx.fillStyle = isSelected ? '#fbbf24' : '#f8fafc';
+    ctx.strokeStyle = isSelected ? '#0f172a' : '#38bdf8';
+    ctx.lineWidth = 1.6 * invZ;
+
+    if (a.symmetric) {
+      ctx.beginPath();
+      ctx.arc(pW.x, pW.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillRect(pW.x - r, pW.y - r, r * 2, r * 2);
+      ctx.strokeRect(pW.x - r, pW.y - r, r * 2, r * 2);
+    }
+
+    if (i === 0 && hoverClosingAnchor) {
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2 * invZ;
+      ctx.beginPath();
+      ctx.arc(pW.x, pW.y, 8 * invZ, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** Main HTML5 Canvas 2D multi-pass render function for Pattern Studio. */
 export function renderPatternCanvas(
   ctx: CanvasRenderingContext2D,
   opts: RenderOptions
 ): void {
-  const { width, height, dpr, config, tiling, camera, view, selectedSlotId } = opts;
+  const { width, height, dpr, config, tiling, camera, view, selectedSlotId, overlay } = opts;
 
   ctx.save();
   ctx.scale(dpr, dpr);
 
-  // 1. Background fill
+  // Background fill
   ctx.fillStyle = config.backgroundColor;
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Apply world-to-screen camera transform
+  // World-to-screen camera transform
   ctx.translate(width / 2 + camera.x, height / 2 + camera.y);
   ctx.scale(camera.zoom, camera.zoom);
 
   const slotMap = new Map<string, TileSlot>();
   const slotRadiusMap = new Map<string, number>();
+  const layersBySlot = new Map<string, PatternLayer[]>();
+  const primaryBySlot = new Map<string, TileInstance>();
+
   for (const slot of tiling.slots) {
     slotMap.set(slot.id, slot);
     slotRadiusMap.set(slot.id, estimateSlotRadius(slot.polygon));
+    layersBySlot.set(slot.id, []);
+  }
+  for (const layer of config.layers) {
+    if (!layer.visible) continue;
+    const arr = layersBySlot.get(layer.slotId);
+    if (arr) arr.push(layer);
+  }
+  for (const inst of tiling.instances) {
+    if (inst.isPrimary && !primaryBySlot.has(inst.slotId)) {
+      primaryBySlot.set(inst.slotId, inst);
+    }
   }
 
   const intraTransforms: readonly Mat2D[] =
@@ -208,9 +451,65 @@ export function renderPatternCanvas(
       ? tiling.intraTileTransforms
       : [matIdentity()];
 
-  const drawSingleInstance = (inst: TileInstance, outlineOnly: boolean) => {
+  const orderedInstances = [
+    ...tiling.instances.filter((i) => !i.isPrimary),
+    ...tiling.instances.filter((i) => i.isPrimary),
+  ];
+
+  // -------------------------------------------------------------------------
+  // PASS 1: Tile polygon background fills (drawn before layers for seamless wrap)
+  // -------------------------------------------------------------------------
+  for (const inst of orderedInstances) {
     const slot = slotMap.get(inst.slotId);
-    if (!slot) return;
+    if (!slot) continue;
+    const alpha = inst.isPrimary ? 1 : view.ghostOpacity;
+    if (alpha <= 0.005) continue;
+
+    ctx.save();
+    ctx.transform(
+      inst.transform.a,
+      inst.transform.b,
+      inst.transform.c,
+      inst.transform.d,
+      inst.transform.tx,
+      inst.transform.ty
+    );
+    ctx.globalAlpha = alpha;
+    const fill = config.alternatingColoring
+      ? config.alternatingPalette[
+          ((inst.colorIndex % config.alternatingPalette.length) +
+            config.alternatingPalette.length) %
+            config.alternatingPalette.length
+        ]
+      : (config.slotColors[slot.id] ?? slot.defaultFill);
+
+    tracePolygon(ctx, slot.polygon);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // -------------------------------------------------------------------------
+  // PASS 2: Tile contents (demo motifs + user-drawn layers with seamless wrap)
+  // -------------------------------------------------------------------------
+  for (const inst of orderedInstances) {
+    const slot = slotMap.get(inst.slotId);
+    if (!slot) continue;
+    const alpha = inst.isPrimary ? 1 : view.ghostOpacity;
+    if (alpha <= 0.005) continue;
+
+    const slotLayers = layersBySlot.get(slot.id) ?? [];
+    const hasDraftInSlot = overlay?.draftLayer?.slotId === slot.id;
+    const hasFreehandInSlot = overlay?.freehandDraft?.slotId === slot.id;
+
+    if (
+      config.demoMotif === 'none' &&
+      slotLayers.length === 0 &&
+      !hasDraftInSlot &&
+      !hasFreehandInSlot
+    ) {
+      continue;
+    }
 
     ctx.save();
     ctx.transform(
@@ -222,86 +521,196 @@ export function renderPatternCanvas(
       inst.transform.ty
     );
 
-    if (!outlineOnly) {
-      const alpha = inst.isPrimary ? 1 : view.ghostOpacity;
+    // Optional Demo Motif (clipped inside polygon)
+    if (config.demoMotif !== 'none') {
+      ctx.save();
+      tracePolygon(ctx, slot.polygon);
+      ctx.clip();
       ctx.globalAlpha = alpha;
 
-      const fill = config.alternatingColoring
-        ? config.alternatingPalette[
-            ((inst.colorIndex % config.alternatingPalette.length) +
-              config.alternatingPalette.length) %
-              config.alternatingPalette.length
-          ]
-        : (config.slotColors[slot.id] ?? slot.defaultFill);
+      const radius = slotRadiusMap.get(slot.id) ?? 60;
+      const motifScale =
+        intraTransforms.length > 1 ? radius * 0.65 : radius * 0.95;
 
-      tracePolygon(ctx, slot.polygon);
-      ctx.fillStyle = fill;
-      ctx.fill();
-
-      // Draw demo motif clipped inside tile boundaries (supports wallpaper intra-cell symmetries)
-      if (config.demoMotif !== 'none' && alpha > 0.01) {
+      for (const sym of intraTransforms) {
         ctx.save();
+        ctx.transform(sym.a, sym.b, sym.c, sym.d, sym.tx, sym.ty);
+        if (intraTransforms.length > 1) {
+          ctx.translate(radius * 0.28, -radius * 0.14);
+        }
+        drawDemoMotif(ctx, slot, config.demoMotif, motifScale);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // User-drawn layers (unclipped by default for seamless wrap-around!)
+    if (slotLayers.length > 0 || hasDraftInSlot || hasFreehandInSlot) {
+      ctx.save();
+      if (config.clipToSlot) {
         tracePolygon(ctx, slot.polygon);
         ctx.clip();
+      }
 
-        const radius = slotRadiusMap.get(slot.id) ?? 60;
-        const motifScale =
-          intraTransforms.length > 1 ? radius * 0.65 : radius * 0.95;
+      for (const sym of intraTransforms) {
+        ctx.save();
+        ctx.transform(sym.a, sym.b, sym.c, sym.d, sym.tx, sym.ty);
 
-        for (const sym of intraTransforms) {
+        for (const layer of slotLayers) {
+          drawPatternLayer(ctx, layer, config, alpha);
+        }
+        if (hasDraftInSlot && overlay?.draftLayer) {
+          drawPatternLayer(ctx, overlay.draftLayer, config, alpha * 0.9);
+        }
+        if (hasFreehandInSlot && overlay?.freehandDraft && overlay.freehandDraft.points.length > 1) {
           ctx.save();
-          ctx.transform(sym.a, sym.b, sym.c, sym.d, sym.tx, sym.ty);
-          // Offset slightly inside fundamental domain when using wallpaper symmetries
-          if (intraTransforms.length > 1) {
-            ctx.translate(radius * 0.28, -radius * 0.14);
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = overlay.freehandDraft.strokeColor;
+          ctx.lineWidth = overlay.freehandDraft.strokeWidth;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          const pts = overlay.freehandDraft.points;
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let k = 1; k < pts.length; k++) {
+            ctx.lineTo(pts[k].x, pts[k].y);
           }
-          drawDemoMotif(ctx, slot, config.demoMotif, motifScale);
+          ctx.stroke();
           ctx.restore();
         }
         ctx.restore();
       }
+
+      ctx.restore();
     }
 
-    // Tile polygon edges
-    if (view.showGuides || view.showSlotOutlines) {
+    ctx.restore();
+  }
+
+  // -------------------------------------------------------------------------
+  // PASS 3: Outlines, symmetry guides, selection gizmos, and Bezier overlays
+  // -------------------------------------------------------------------------
+  if (view.showGuides || view.showSlotOutlines) {
+    for (const inst of orderedInstances) {
+      const slot = slotMap.get(inst.slotId);
+      if (!slot) continue;
+
+      ctx.save();
+      ctx.transform(
+        inst.transform.a,
+        inst.transform.b,
+        inst.transform.c,
+        inst.transform.d,
+        inst.transform.tx,
+        inst.transform.ty
+      );
       tracePolygon(ctx, slot.polygon);
       if (inst.isPrimary) {
         const isSelected = inst.slotId === selectedSlotId;
         ctx.globalAlpha = 1;
         ctx.strokeStyle = isSelected ? '#38bdf8' : 'rgba(148, 163, 184, 0.85)';
-        ctx.lineWidth = (isSelected ? 2.4 : 1.5) / Math.max(0.2, camera.zoom);
+        ctx.lineWidth = (isSelected ? 2.2 : 1.4) / Math.max(0.2, camera.zoom);
         if (!isSelected) {
           ctx.setLineDash([5 / camera.zoom, 4 / camera.zoom]);
         }
         ctx.stroke();
       } else if (view.showGuides) {
-        ctx.globalAlpha = Math.max(0.2, view.ghostOpacity * 0.6);
+        ctx.globalAlpha = Math.max(0.2, view.ghostOpacity * 0.55);
         ctx.strokeStyle = 'rgba(203, 213, 225, 0.25)';
         ctx.lineWidth = 1 / Math.max(0.2, camera.zoom);
         ctx.stroke();
       }
-    }
-
-    ctx.restore();
-  };
-
-  // Pass 1: Non-primary tiles first so primary highlight borders render cleanly on top
-  for (const inst of tiling.instances) {
-    if (!inst.isPrimary) {
-      drawSingleInstance(inst, false);
-    }
-  }
-  // Pass 2: Primary tiles
-  for (const inst of tiling.instances) {
-    if (inst.isPrimary) {
-      drawSingleInstance(inst, false);
+      ctx.restore();
     }
   }
 
-  // 3. Symmetry guides (mirror axes, glides, rotation centers)
   if (view.showGuides && tiling.guides.length > 0) {
     drawSymmetryGuides(ctx, tiling.guides, camera.zoom);
   }
 
+  // Active layer gizmo or node editor overlay
+  if (overlay?.selectedLayer) {
+    const primary = primaryBySlot.get(overlay.selectedLayer.slotId);
+    if (primary) {
+      if (
+        overlay.activeTool === 'node' &&
+        overlay.selectedLayer.kind === 'path'
+      ) {
+        const slotToWorld = matMultiply(
+          primary.transform,
+          getLayerTransformMatrix(overlay.selectedLayer.transform)
+        );
+        drawBezierNodeOverlay(
+          ctx,
+          slotToWorld,
+          overlay.selectedLayer.anchors,
+          camera.zoom,
+          overlay.selectedAnchorIndex
+        );
+      } else if (overlay.activeTool !== 'pan') {
+        drawTransformGizmo(ctx, primary.transform, overlay.selectedLayer, camera.zoom);
+      }
+    }
+  }
+
+  // In-progress Pen tool overlay
+  if (overlay?.penDraft && overlay.penDraft.anchors.length > 0) {
+    const primary = primaryBySlot.get(overlay.penDraft.slotId);
+    if (primary) {
+      const invZ = 1 / Math.max(0.15, camera.zoom);
+      ctx.save();
+      ctx.transform(
+        primary.transform.a,
+        primary.transform.b,
+        primary.transform.c,
+        primary.transform.d,
+        primary.transform.tx,
+        primary.transform.ty
+      );
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2 * invZ;
+      traceBezierPath(ctx, overlay.penDraft.anchors, false);
+      ctx.stroke();
+
+      if (overlay.penDraft.cursorSlotPt) {
+        const last = overlay.penDraft.anchors[overlay.penDraft.anchors.length - 1];
+        ctx.setLineDash([4 * invZ, 4 * invZ]);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+        ctx.beginPath();
+        ctx.moveTo(last.pos.x, last.pos.y);
+        ctx.lineTo(overlay.penDraft.cursorSlotPt.x, overlay.penDraft.cursorSlotPt.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      drawBezierNodeOverlay(
+        ctx,
+        primary.transform,
+        overlay.penDraft.anchors,
+        camera.zoom,
+        overlay.penDraft.anchors.length - 1,
+        overlay.penDraft.hoverClosingAnchor
+      );
+    }
+  }
+
+  // Snap point indicator
+  if (overlay?.snapWorldPt) {
+    const invZ = 1 / Math.max(0.15, zoomOrSafe(camera.zoom));
+    ctx.save();
+    ctx.strokeStyle = '#fbbf24';
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+    ctx.lineWidth = 1.6 * invZ;
+    ctx.beginPath();
+    ctx.arc(overlay.snapWorldPt.x, overlay.snapWorldPt.y, 6 * invZ, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.restore();
+}
+
+function zoomOrSafe(zoom: number): number {
+  return Math.max(0.15, zoom);
 }

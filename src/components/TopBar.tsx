@@ -1,11 +1,15 @@
 import React from 'react';
 import {
+  Crop,
   Eye,
   EyeOff,
   Grid,
+  Magnet,
   Palette,
+  Redo2,
   RotateCcw,
   Sparkles,
+  Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -23,7 +27,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   isPeriodic,
 }) => {
   const { state, dispatch } = usePatternStore();
-  const { camera, view, config } = state;
+  const { camera, view, config, historyPast, historyFuture } = state;
 
   const zoomPercent = Math.round(camera.zoom * 100);
 
@@ -38,7 +42,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="brand-mark">
           <Grid size={17} color="#38bdf8" />
           <span>Pattern Studio</span>
-          <span className="brand-badge">Fase 1</span>
+          <span className="brand-badge">Fase 2</span>
         </div>
 
         <div className="status-pill" title={tilingDescription}>
@@ -48,18 +52,36 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       <div className="top-bar-group">
+        <button
+          className="btn btn-xs"
+          disabled={historyPast.length === 0}
+          onClick={() => dispatch({ type: 'UNDO' })}
+          title="Desfazer (Ctrl+Z)"
+        >
+          <Undo2 size={14} />
+        </button>
+        <button
+          className="btn btn-xs"
+          disabled={historyFuture.length === 0}
+          onClick={() => dispatch({ type: 'REDO' })}
+          title="Refazer (Ctrl+Y)"
+        >
+          <Redo2 size={14} />
+        </button>
+
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 6,
             padding: '0 8px',
+            borderLeft: '1px solid var(--border-subtle)',
             borderRight: '1px solid var(--border-subtle)',
           }}
           title="Opacidade dos tiles vizinhos ao redor do tile ativo"
         >
           <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-            Vizinhos Fantasma
+            Fantasma
           </span>
           <input
             type="range"
@@ -73,15 +95,44 @@ export const TopBar: React.FC<TopBarProps> = ({
                 patch: { ghostOpacity: parseFloat(e.target.value) },
               })
             }
-            style={{ width: 82 }}
+            style={{ width: 68 }}
           />
-          <span className="mono" style={{ fontSize: 11, width: 34, textAlign: 'right' }}>
+          <span className="mono" style={{ fontSize: 11, width: 32, textAlign: 'right' }}>
             {Math.round(view.ghostOpacity * 100)}%
           </span>
         </div>
 
         <button
-          className={`btn ${view.showGuides ? 'active' : ''}`}
+          className={`btn btn-xs ${view.snapEnabled ? 'active' : ''}`}
+          onClick={() =>
+            dispatch({
+              type: 'UPDATE_VIEW',
+              patch: { snapEnabled: !view.snapEnabled },
+            })
+          }
+          title="Imã para centro, vértices e pontos médios das arestas (Atalho: N)"
+        >
+          <Magnet size={13} />
+          <span>Imã</span>
+        </button>
+
+        <button
+          className={`btn btn-xs ${config.clipToSlot ? 'active' : ''}`}
+          onClick={() =>
+            dispatch({
+              type: 'UPDATE_CONFIG',
+              patch: { clipToSlot: !config.clipToSlot },
+              recordHistory: true,
+            })
+          }
+          title="Quando desligado, formas que cruzam a borda continuam nos vizinhos (Seamless Wrap)"
+        >
+          <Crop size={13} />
+          <span>{config.clipToSlot ? 'Recortado' : 'Contínuo'}</span>
+        </button>
+
+        <button
+          className={`btn btn-xs ${view.showGuides ? 'active' : ''}`}
           onClick={() =>
             dispatch({
               type: 'UPDATE_VIEW',
@@ -90,21 +141,21 @@ export const TopBar: React.FC<TopBarProps> = ({
           }
           title="Mostrar/ocultar guias de simetria e bordas (Atalho: G)"
         >
-          {view.showGuides ? <Eye size={14} /> : <EyeOff size={14} />}
+          {view.showGuides ? <Eye size={13} /> : <EyeOff size={13} />}
           <span>Guias</span>
         </button>
 
         <button
-          className={`btn ${config.demoMotif !== 'none' ? 'active' : ''}`}
+          className={`btn btn-xs ${config.demoMotif !== 'none' ? 'active' : ''}`}
           onClick={() => dispatch({ type: 'CYCLE_DEMO_MOTIF' })}
-          title="Alternar motivo de teste para validar simetria e continuidade (Atalho: M)"
+          title="Alternar motivo de teste (Atalho: M)"
         >
-          <Sparkles size={14} />
-          <span>Motivo: {config.demoMotif}</span>
+          <Sparkles size={13} />
+          <span>{config.demoMotif}</span>
         </button>
 
         <button
-          className={`btn ${config.alternatingColoring ? 'active' : ''}`}
+          className={`btn btn-xs ${config.alternatingColoring ? 'active' : ''}`}
           onClick={() =>
             dispatch({
               type: 'UPDATE_CONFIG',
@@ -113,15 +164,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           }
           title="Coloração alternada figura-fundo estilo Escher (Atalho: C)"
         >
-          <Palette size={14} />
-          <span>Alternar Cores</span>
+          <Palette size={13} />
         </button>
 
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 4,
+            gap: 3,
             paddingLeft: 6,
             borderLeft: '1px solid var(--border-subtle)',
           }}
@@ -135,7 +185,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
           <span
             className="mono"
-            style={{ fontSize: 11.5, minWidth: 42, textAlign: 'center' }}
+            style={{ fontSize: 11, minWidth: 38, textAlign: 'center' }}
           >
             {zoomPercent}%
           </span>

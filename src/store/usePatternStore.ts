@@ -1,26 +1,44 @@
 import React, { createContext, useContext, useMemo, useReducer } from 'react';
+import { createLayerId } from '../engine/bezierUtils.ts';
 import type {
+  ActiveTool,
   CameraState,
+  ColorSwatch,
   DemoMotifStyle,
   PatternConfig,
+  PatternLayer,
   TileMatrixCell,
   ViewSettings,
 } from '../types/pattern.ts';
 
-export type ActiveTool = 'select' | 'pan';
+const MAX_HISTORY = 60;
+
+export const DEFAULT_SWATCHES: ColorSwatch[] = [
+  { id: 'sw-sky', name: 'Azul Céu', hex: '#38bdf8' },
+  { id: 'sw-coral', name: 'Coral', hex: '#f97316' },
+  { id: 'sw-emerald', name: 'Esmeralda', hex: '#10b981' },
+  { id: 'sw-amber', name: 'Dourado', hex: '#fbbf24' },
+  { id: 'sw-violet', name: 'Violeta', hex: '#a78bfa' },
+  { id: 'sw-cream', name: 'Creme', hex: '#f8fafc' },
+];
 
 export interface PatternEditorState {
   config: PatternConfig;
+  historyPast: PatternConfig[];
+  historyFuture: PatternConfig[];
   camera: CameraState;
   selectedSlotId: string;
+  selectedLayerId: string | null;
+  selectedAnchorIndex: number | null;
+  clipboardLayer: PatternLayer | null;
   activeTool: ActiveTool;
+  freehandSmoothness: number;
   view: ViewSettings;
 }
 
 function createEmptyMatrixCells(size: 2 | 3): TileMatrixCell[] {
   const count = size * size;
   return Array.from({ length: count }, (_, idx) => ({
-    // Give a lively default Truchet-like rotation pattern when user enables Matrix
     rotationSteps: idx % 4,
     flipX: false,
     flipY: false,
@@ -52,22 +70,52 @@ export const INITIAL_PATTERN_CONFIG: PatternConfig = {
   alternatingColoring: false,
   alternatingPalette: ['#26466d', '#d97745', '#2a7b6f', '#6b4d8a'],
   demoMotif: 'rings',
+  layers: [],
+  swatches: DEFAULT_SWATCHES,
+  clipToSlot: false,
 };
 
 const INITIAL_STATE: PatternEditorState = {
   config: INITIAL_PATTERN_CONFIG,
+  historyPast: [],
+  historyFuture: [],
   camera: { x: 0, y: 0, zoom: 1 },
   selectedSlotId: 'slot-a',
+  selectedLayerId: null,
+  selectedAnchorIndex: null,
+  clipboardLayer: null,
   activeTool: 'select',
+  freehandSmoothness: 4,
   view: {
     showGuides: true,
     ghostOpacity: 0.88,
     showSlotOutlines: true,
+    snapEnabled: true,
   },
 };
 
+function withHistory(
+  state: PatternEditorState,
+  nextConfig: PatternConfig
+): PatternEditorState {
+  const nextPast = [...state.historyPast, state.config];
+  if (nextPast.length > MAX_HISTORY) {
+    nextPast.shift();
+  }
+  return {
+    ...state,
+    config: nextConfig,
+    historyPast: nextPast,
+    historyFuture: [],
+  };
+}
+
+function cloneLayer(layer: PatternLayer): PatternLayer {
+  return JSON.parse(JSON.stringify(layer)) as PatternLayer;
+}
+
 type Action =
-  | { type: 'UPDATE_CONFIG'; patch: Partial<PatternConfig> }
+  | { type: 'UPDATE_CONFIG'; patch: Partial<PatternConfig>; recordHistory?: boolean }
   | { type: 'SET_SLOT_COLOR'; slotId: string; color: string }
   | { type: 'SET_ALTERNATING_PALETTE_COLOR'; index: number; color: string }
   | { type: 'TOGGLE_MATRIX_ENABLED'; enabled: boolean }
@@ -77,28 +125,41 @@ type Action =
   | { type: 'SET_CAMERA'; camera: CameraState }
   | { type: 'RESET_CAMERA' }
   | { type: 'SELECT_SLOT'; slotId: string }
+  | { type: 'SELECT_LAYER'; layerId: string | null; anchorIndex?: number | null }
+  | { type: 'SELECT_ANCHOR'; index: number | null }
   | { type: 'SET_TOOL'; tool: ActiveTool }
+  | { type: 'SET_FREEHAND_SMOOTHNESS'; value: number }
   | { type: 'UPDATE_VIEW'; patch: Partial<ViewSettings> }
-  | { type: 'CYCLE_DEMO_MOTIF' };
+  | { type: 'CYCLE_DEMO_MOTIF' }
+  | { type: 'PUSH_HISTORY_SNAPSHOT' }
+  | { type: 'UNDO' }
+  | { type: 'REDO' }
+  | { type: 'ADD_LAYER'; layer: PatternLayer }
+  | { type: 'UPDATE_LAYER'; layerId: string; patch: Partial<PatternLayer> }
+  | { type: 'UPDATE_LAYER_TRANSIENT'; layerId: string; patch: Partial<PatternLayer> }
+  | { type: 'DELETE_LAYER'; layerId: string }
+  | { type: 'DUPLICATE_LAYER'; layerId: string }
+  | { type: 'REORDER_LAYER'; layerId: string; direction: 'up' | 'down' }
+  | { type: 'COPY_SELECTED_LAYER' }
+  | { type: 'PASTE_LAYER' }
+  | { type: 'ADD_SWATCH'; hex?: string; name?: string }
+  | { type: 'UPDATE_SWATCH'; id: string; patch: Partial<ColorSwatch> }
+  | { type: 'DELETE_SWATCH'; id: string };
 
 const MOTIF_ORDER: DemoMotifStyle[] = ['rings', 'directional', 'botanical', 'none'];
 
 function reducer(state: PatternEditorState, action: Action): PatternEditorState {
   switch (action.type) {
-    case 'UPDATE_CONFIG':
-      return {
-        ...state,
-        config: { ...state.config, ...action.patch },
-      };
+    case 'UPDATE_CONFIG': {
+      const next = { ...state.config, ...action.patch };
+      return action.recordHistory ? withHistory(state, next) : { ...state, config: next };
+    }
 
     case 'SET_SLOT_COLOR':
-      return {
-        ...state,
-        config: {
-          ...state.config,
-          slotColors: { ...state.config.slotColors, [action.slotId]: action.color },
-        },
-      };
+      return withHistory(state, {
+        ...state.config,
+        slotColors: { ...state.config.slotColors, [action.slotId]: action.color },
+      });
 
     case 'SET_ALTERNATING_PALETTE_COLOR': {
       const nextPalette = [...state.config.alternatingPalette];
@@ -110,39 +171,29 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
     }
 
     case 'TOGGLE_MATRIX_ENABLED':
-      return {
-        ...state,
-        config: {
-          ...state.config,
-          tileMatrix: { ...state.config.tileMatrix, enabled: action.enabled },
-        },
-      };
+      return withHistory(state, {
+        ...state.config,
+        tileMatrix: { ...state.config.tileMatrix, enabled: action.enabled },
+      });
 
-    case 'SET_MATRIX_SIZE': {
-      return {
-        ...state,
-        config: {
-          ...state.config,
-          tileMatrix: {
-            ...state.config.tileMatrix,
-            size: action.size,
-            cells: createEmptyMatrixCells(action.size),
-          },
+    case 'SET_MATRIX_SIZE':
+      return withHistory(state, {
+        ...state.config,
+        tileMatrix: {
+          ...state.config.tileMatrix,
+          size: action.size,
+          cells: createEmptyMatrixCells(action.size),
         },
-      };
-    }
+      });
 
     case 'CYCLE_MATRIX_CELL_ROTATION': {
       const cells = state.config.tileMatrix.cells.map((c, idx) =>
         idx === action.index ? { ...c, rotationSteps: (c.rotationSteps + 1) % 6 } : c
       );
-      return {
-        ...state,
-        config: {
-          ...state.config,
-          tileMatrix: { ...state.config.tileMatrix, cells },
-        },
-      };
+      return withHistory(state, {
+        ...state.config,
+        tileMatrix: { ...state.config.tileMatrix, cells },
+      });
     }
 
     case 'TOGGLE_MATRIX_CELL_FLIP': {
@@ -155,13 +206,10 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
             }
           : c
       );
-      return {
-        ...state,
-        config: {
-          ...state.config,
-          tileMatrix: { ...state.config.tileMatrix, cells },
-        },
-      };
+      return withHistory(state, {
+        ...state.config,
+        tileMatrix: { ...state.config.tileMatrix, cells },
+      });
     }
 
     case 'SET_CAMERA':
@@ -173,8 +221,21 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
     case 'SELECT_SLOT':
       return { ...state, selectedSlotId: action.slotId };
 
+    case 'SELECT_LAYER':
+      return {
+        ...state,
+        selectedLayerId: action.layerId,
+        selectedAnchorIndex: action.anchorIndex ?? null,
+      };
+
+    case 'SELECT_ANCHOR':
+      return { ...state, selectedAnchorIndex: action.index };
+
     case 'SET_TOOL':
       return { ...state, activeTool: action.tool };
+
+    case 'SET_FREEHAND_SMOOTHNESS':
+      return { ...state, freehandSmoothness: Math.max(1, Math.min(12, action.value)) };
 
     case 'UPDATE_VIEW':
       return { ...state, view: { ...state.view, ...action.patch } };
@@ -186,6 +247,204 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
         ...state,
         config: { ...state.config, demoMotif: next },
       };
+    }
+
+    case 'PUSH_HISTORY_SNAPSHOT': {
+      const nextPast = [...state.historyPast, state.config];
+      if (nextPast.length > MAX_HISTORY) nextPast.shift();
+      return { ...state, historyPast: nextPast, historyFuture: [] };
+    }
+
+    case 'UNDO': {
+      if (state.historyPast.length === 0) return state;
+      const previous = state.historyPast[state.historyPast.length - 1];
+      const nextPast = state.historyPast.slice(0, -1);
+      const layerStillExists =
+        state.selectedLayerId &&
+        previous.layers.some((l) => l.id === state.selectedLayerId);
+      return {
+        ...state,
+        config: previous,
+        historyPast: nextPast,
+        historyFuture: [state.config, ...state.historyFuture].slice(0, MAX_HISTORY),
+        selectedLayerId: layerStillExists ? state.selectedLayerId : null,
+        selectedAnchorIndex: null,
+      };
+    }
+
+    case 'REDO': {
+      if (state.historyFuture.length === 0) return state;
+      const next = state.historyFuture[0];
+      const nextFuture = state.historyFuture.slice(1);
+      const layerStillExists =
+        state.selectedLayerId &&
+        next.layers.some((l) => l.id === state.selectedLayerId);
+      return {
+        ...state,
+        config: next,
+        historyPast: [...state.historyPast, state.config].slice(-MAX_HISTORY),
+        historyFuture: nextFuture,
+        selectedLayerId: layerStillExists ? state.selectedLayerId : null,
+        selectedAnchorIndex: null,
+      };
+    }
+
+    case 'ADD_LAYER': {
+      const shouldHideDemo =
+        state.config.layers.length === 0 && state.config.demoMotif !== 'none';
+      const nextConfig: PatternConfig = {
+        ...state.config,
+        demoMotif: shouldHideDemo ? 'none' : state.config.demoMotif,
+        layers: [...state.config.layers, action.layer],
+      };
+      return {
+        ...withHistory(state, nextConfig),
+        selectedSlotId: action.layer.slotId,
+        selectedLayerId: action.layer.id,
+        selectedAnchorIndex: null,
+      };
+    }
+
+    case 'UPDATE_LAYER': {
+      const nextLayers = state.config.layers.map((l) =>
+        l.id === action.layerId ? ({ ...l, ...action.patch } as PatternLayer) : l
+      );
+      return withHistory(state, { ...state.config, layers: nextLayers });
+    }
+
+    case 'UPDATE_LAYER_TRANSIENT': {
+      const nextLayers = state.config.layers.map((l) =>
+        l.id === action.layerId ? ({ ...l, ...action.patch } as PatternLayer) : l
+      );
+      return {
+        ...state,
+        config: { ...state.config, layers: nextLayers },
+      };
+    }
+
+    case 'DELETE_LAYER': {
+      const nextLayers = state.config.layers.filter((l) => l.id !== action.layerId);
+      const nextSelected =
+        state.selectedLayerId === action.layerId
+          ? (nextLayers[nextLayers.length - 1]?.id ?? null)
+          : state.selectedLayerId;
+      return {
+        ...withHistory(state, { ...state.config, layers: nextLayers }),
+        selectedLayerId: nextSelected,
+        selectedAnchorIndex: null,
+      };
+    }
+
+    case 'DUPLICATE_LAYER': {
+      const source = state.config.layers.find((l) => l.id === action.layerId);
+      if (!source) return state;
+      const copy = cloneLayer(source);
+      copy.id = createLayerId();
+      copy.name = `${source.name} (cópia)`;
+      copy.transform = {
+        ...copy.transform,
+        x: copy.transform.x + 16,
+        y: copy.transform.y + 16,
+      };
+      const idx = state.config.layers.findIndex((l) => l.id === action.layerId);
+      const nextLayers = [...state.config.layers];
+      nextLayers.splice(idx + 1, 0, copy);
+      return {
+        ...withHistory(state, { ...state.config, layers: nextLayers }),
+        selectedLayerId: copy.id,
+        selectedAnchorIndex: null,
+      };
+    }
+
+    case 'REORDER_LAYER': {
+      const idx = state.config.layers.findIndex((l) => l.id === action.layerId);
+      if (idx < 0) return state;
+      const targetIdx = action.direction === 'up' ? idx + 1 : idx - 1;
+      if (targetIdx < 0 || targetIdx >= state.config.layers.length) return state;
+      const nextLayers = [...state.config.layers];
+      const [moved] = nextLayers.splice(idx, 1);
+      nextLayers.splice(targetIdx, 0, moved);
+      return withHistory(state, { ...state.config, layers: nextLayers });
+    }
+
+    case 'COPY_SELECTED_LAYER': {
+      const found = state.config.layers.find((l) => l.id === state.selectedLayerId);
+      if (!found) return state;
+      return { ...state, clipboardLayer: cloneLayer(found) };
+    }
+
+    case 'PASTE_LAYER': {
+      if (!state.clipboardLayer) return state;
+      const pasted = cloneLayer(state.clipboardLayer);
+      pasted.id = createLayerId();
+      pasted.slotId = state.selectedSlotId;
+      pasted.name = `${pasted.name} (colado)`;
+      pasted.transform = {
+        ...pasted.transform,
+        x: pasted.transform.x + 18,
+        y: pasted.transform.y + 18,
+      };
+      return {
+        ...withHistory(state, {
+          ...state.config,
+          layers: [...state.config.layers, pasted],
+        }),
+        selectedLayerId: pasted.id,
+        selectedAnchorIndex: null,
+      };
+    }
+
+    case 'ADD_SWATCH': {
+      const id = createLayerId('sw');
+      const nextSwatches = [
+        ...state.config.swatches,
+        {
+          id,
+          name: action.name ?? `Cor ${state.config.swatches.length + 1}`,
+          hex: action.hex ?? '#ec4899',
+        },
+      ];
+      return withHistory(state, { ...state.config, swatches: nextSwatches });
+    }
+
+    case 'UPDATE_SWATCH': {
+      const nextSwatches = state.config.swatches.map((s) =>
+        s.id === action.id ? { ...s, ...action.patch } : s
+      );
+      const nextLayers = action.patch.hex
+        ? state.config.layers.map((l) => ({
+            ...l,
+            fillColor: l.fillSwatchId === action.id ? action.patch.hex! : l.fillColor,
+            strokeColor: l.strokeSwatchId === action.id ? action.patch.hex! : l.strokeColor,
+          }))
+        : state.config.layers;
+      return {
+        ...state,
+        config: {
+          ...state.config,
+          swatches: nextSwatches,
+          layers: nextLayers,
+        },
+      };
+    }
+
+    case 'DELETE_SWATCH': {
+      const removed = state.config.swatches.find((s) => s.id === action.id);
+      const nextSwatches = state.config.swatches.filter((s) => s.id !== action.id);
+      const nextLayers = state.config.layers.map((l) => ({
+        ...l,
+        fillColor:
+          l.fillSwatchId === action.id && removed ? removed.hex : l.fillColor,
+        fillSwatchId: l.fillSwatchId === action.id ? null : l.fillSwatchId,
+        strokeColor:
+          l.strokeSwatchId === action.id && removed ? removed.hex : l.strokeColor,
+        strokeSwatchId: l.strokeSwatchId === action.id ? null : l.strokeSwatchId,
+      }));
+      return withHistory(state, {
+        ...state.config,
+        swatches: nextSwatches,
+        layers: nextLayers,
+      });
     }
 
     default:

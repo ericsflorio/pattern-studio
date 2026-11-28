@@ -1,7 +1,9 @@
 /**
  * Core data models for Pattern Studio.
- * Designed in Phase 1 with clean extension hooks for Phases 2–5
- * (layers, vector shapes, Bezier paths, Escher edge pairing, and bitmap round-trip).
+ * Phase 1: Grids, 17 Wallpaper Groups, 15 Multi-Polygon Tilings.
+ * Phase 2: Drawing Tools (Primitives, Bezier Paths, Freehand-to-Bezier),
+ *          Layers, Global Linked Swatches, and Undo/Redo History.
+ * Clean extension hooks remain for Phases 3–5 (Escher edges, bitmaps, storage/export).
  */
 
 /** 2D point or vector (analogous to UnityEngine.Vector2). */
@@ -14,7 +16,7 @@ export interface Vec2 {
  * 2D affine transformation matrix stored as 6 numbers:
  *   x' = a * x + c * y + tx
  *   y' = b * x + d * y + ty
- * Matches HTML5 Canvas `ctx.transform(a, b, c, d, tx, ty)` order directly!
+ * Matches HTML5 Canvas `ctx.transform(a, b, c, d, tx, ty)` order directly.
  */
 export interface Mat2D {
   a: number;
@@ -105,10 +107,100 @@ export interface TileMatrixConfig {
   cells: TileMatrixCell[];
 }
 
-/** Built-in test motifs used in Phase 1 to verify symmetry, rotation, and seamless edge continuity. */
+/** Built-in test motifs used to verify symmetry, rotation, and seamless edge continuity. */
 export type DemoMotifStyle = 'none' | 'directional' | 'rings' | 'botanical';
 
-/** Complete user-editable configuration of the current pattern structure. */
+/** Available editor tools in Phase 2. */
+export type ActiveTool =
+  | 'select'
+  | 'node'
+  | 'pan'
+  | 'pen'
+  | 'freehand'
+  | 'rect'
+  | 'ellipse'
+  | 'triangle'
+  | 'polygon'
+  | 'star'
+  | 'line';
+
+/** Global linked color swatch. Editing its `hex` updates all linked layers in real time. */
+export interface ColorSwatch {
+  id: string;
+  name: string;
+  hex: string;
+}
+
+/** Geometric primitive shape types supported directly in Pattern Studio. */
+export type PrimitiveKind =
+  | 'rect'
+  | 'ellipse'
+  | 'triangle'
+  | 'polygon'
+  | 'star'
+  | 'line';
+
+/**
+ * A single cubic Bezier anchor point.
+ * `inHandle` and `outHandle` are stored as offsets RELATIVE to `pos`.
+ */
+export interface BezierAnchor {
+  pos: Vec2;
+  inHandle: Vec2;
+  outHandle: Vec2;
+  /** When true, dragging one handle mirrors the opposite handle smoothly. */
+  symmetric: boolean;
+}
+
+/** Local transform of a layer inside its owning TileSlot coordinate space. */
+export interface LayerTransform {
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  /** Rotation in radians. */
+  rotation: number;
+}
+
+/** Shared properties across all drawable layer types. */
+export interface BaseLayer {
+  id: string;
+  slotId: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+  transform: LayerTransform;
+  fillEnabled: boolean;
+  fillColor: string;
+  fillSwatchId?: string | null;
+  strokeEnabled: boolean;
+  strokeColor: string;
+  strokeSwatchId?: string | null;
+  strokeWidth: number;
+}
+
+/** Geometric primitive layer (rectangle, ellipse, triangle, regular N-gon, star, line). */
+export interface PrimitiveLayer extends BaseLayer {
+  kind: 'primitive';
+  primitive: PrimitiveKind;
+  width: number;
+  height: number;
+  sides?: number;
+  innerRadiusRatio?: number;
+}
+
+/** Editable cubic Bezier path layer (from Pen tool or Freehand-to-Bezier conversion). */
+export interface PathLayer extends BaseLayer {
+  kind: 'path';
+  anchors: BezierAnchor[];
+  closed: boolean;
+}
+
+/** Union of all drawable layer types (will expand with BitmapLayer in Phase 4). */
+export type PatternLayer = PrimitiveLayer | PathLayer;
+
+/** Complete user-editable configuration of the current pattern project. */
 export interface PatternConfig {
   category: PatternCategory;
   gridType: BaseGridType;
@@ -136,14 +228,20 @@ export interface PatternConfig {
   alternatingColoring: boolean;
   alternatingPalette: string[];
 
-  /** Phase 1 visual verification motif drawn inside tiles. */
+  /** Built-in visual verification motif drawn inside tiles. */
   demoMotif: DemoMotifStyle;
+
+  /** Phase 2: User-drawn layers attached to specific TileSlots. */
+  layers: PatternLayer[];
+  /** Phase 2: Global linked color swatches. */
+  swatches: ColorSwatch[];
+  /** When false (default), shapes crossing tile edges wrap seamlessly into neighbors. */
+  clipToSlot: boolean;
 }
 
 /**
  * Editable polygon prototype inside a pattern.
  * Multi-polygon tilings expose 2 or 3 slots (e.g., Octagon + Square).
- * Extension hook: `layers` and `escherEdges` will attach here in Phases 2 & 3.
  */
 export interface TileSlot {
   id: string;
@@ -151,8 +249,6 @@ export interface TileSlot {
   /** Vertices centered around the slot's own centroid (0, 0) in slot-local coordinates. */
   polygon: Vec2[];
   defaultFill: string;
-  /** Future Phase 2+ hook for vector shapes, Bezier paths, and bitmaps. */
-  layers?: unknown[];
 }
 
 /** A concrete placed copy of a TileSlot on the infinite canvas. */
@@ -189,7 +285,7 @@ export interface TilingResult {
   unitCellPlacements?: UnitCellPlacement[];
   /**
    * Optional intra-cell symmetry transforms (used by the 17 Wallpaper Groups).
-   * When present, motifs inside each cell are replicated through every transform in this array.
+   * When present, motifs and layers inside each cell are replicated through every transform.
    */
   intraTileTransforms?: Mat2D[];
   /** Human-readable info badge about the active tiling. */
@@ -209,4 +305,6 @@ export interface ViewSettings {
   /** Opacity (0..1) of surrounding neighbor tiles relative to the primary tile(s). */
   ghostOpacity: number;
   showSlotOutlines: boolean;
+  /** Smart snapping to tile center, vertices, and edge midpoints. */
+  snapEnabled: boolean;
 }

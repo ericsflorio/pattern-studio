@@ -1,9 +1,16 @@
 /**
- * Automated geometry and area-conservation verification script for Pattern Studio.
+ * Automated geometry, area-conservation, and Phase 2 Bezier/HitTest verification script.
  * Run with: node scripts/verifyGeometry.ts
  */
 
 import { INITIAL_PATTERN_CONFIG } from '../src/store/usePatternStore.ts';
+import {
+  evalCubicBezier,
+  fitFreehandToBezier,
+  hitTestLayer,
+  sampleBezierPoints,
+  splitBezierSegment,
+} from '../src/engine/bezierUtils.ts';
 import { BASE_GRID_META } from '../src/engine/gridEngine.ts';
 import { MULTI_POLYGON_META } from '../src/engine/multiTileEngine.ts';
 import { WALLPAPER_GROUPS_META } from '../src/engine/symmetryEngine.ts';
@@ -15,8 +22,12 @@ import {
 } from '../src/engine/math2d.ts';
 import type {
   BaseGridType,
+  BezierAnchor,
   Bounds2D,
+  PathLayer,
   PatternConfig,
+  PrimitiveLayer,
+  Vec2,
 } from '../src/types/pattern.ts';
 
 const TEST_BOUNDS: Bounds2D = {
@@ -120,7 +131,6 @@ for (const meta of MULTI_POLYGON_META) {
     );
     console.log(`OK   ${meta.code.padEnd(12)} slots=${res.slots.length} areaRatio=${ratio.toFixed(6)}`);
   } else {
-    // Penrose checks: validate side length ratios on every rendered tile
     const slotMap = new Map(res.slots.map((s) => [s.id, s]));
     for (const inst of res.instances) {
       const worldPoly = applyMatToPolygon(inst.transform, slotMap.get(inst.slotId)!.polygon);
@@ -135,7 +145,7 @@ for (const meta of MULTI_POLYGON_META) {
         const maxE = Math.max(...edges);
         assert(
           Math.abs(maxE / minE - PHI) < 1e-3,
-          `penrose-p2 side ratio ${ (maxE / minE).toFixed(5) } !== PHI (${PHI.toFixed(5)})`
+          `penrose-p2 side ratio ${(maxE / minE).toFixed(5)} !== PHI (${PHI.toFixed(5)})`
         );
       }
     }
@@ -143,8 +153,90 @@ for (const meta of MULTI_POLYGON_META) {
   }
 }
 
+// 4. Phase 2 Checks: Freehand-to-Bezier, de Casteljau Split, and Hit-Testing
+const noisyCircle: Vec2[] = [];
+for (let i = 0; i <= 80; i++) {
+  const ang = (i * 2 * Math.PI) / 80;
+  const wobble = Math.sin(i * 0.7) * 0.8;
+  noisyCircle.push({
+    x: 40 + (50 + wobble) * Math.cos(ang),
+    y: -20 + (50 + wobble) * Math.sin(ang),
+  });
+}
+const fitted = fitFreehandToBezier(noisyCircle, 3.5);
+assert(fitted.closed, 'Freehand circle should auto-close');
+assert(
+  fitted.anchors.length >= 4 && fitted.anchors.length < 20,
+  `Freehand circle simplified anchor count expected 4..19, got ${fitted.anchors.length}`
+);
+const fittedArea = polygonArea(sampleBezierPoints(fitted.anchors, fitted.closed, 12));
+assert(fittedArea > 5000, `Freehand circle area too small: ${fittedArea}`);
+
+const twoAnchors: BezierAnchor[] = [
+  { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 30, y: -50 }, symmetric: false },
+  { pos: { x: 100, y: 0 }, inHandle: { x: -30, y: -50 }, outHandle: { x: 0, y: 0 }, symmetric: false },
+];
+const expectedMid = evalCubicBezier(
+  twoAnchors[0].pos,
+  { x: 30, y: -50 },
+  { x: 70, y: -50 },
+  twoAnchors[1].pos,
+  0.5
+);
+const splitAnchors = splitBezierSegment(twoAnchors, false, 0, 0.5);
+assert(splitAnchors.length === 3, 'splitBezierSegment should insert 1 anchor');
+assert(
+  vecDist(splitAnchors[1].pos, expectedMid) < 1e-5,
+  'splitBezierSegment midpoint does not match evalCubicBezier(0.5)'
+);
+
+const rectLayer: PrimitiveLayer = {
+  id: 't-rect',
+  slotId: 'slot-a',
+  name: 'Rect',
+  visible: true,
+  locked: false,
+  opacity: 1,
+  transform: { x: 20, y: -10, scaleX: 1, scaleY: 1, rotation: 0 },
+  fillEnabled: true,
+  fillColor: '#38bdf8',
+  strokeEnabled: true,
+  strokeColor: '#ffffff',
+  strokeWidth: 2,
+  kind: 'primitive',
+  primitive: 'rect',
+  width: 60,
+  height: 40,
+};
+assert(hitTestLayer(rectLayer, { x: 20, y: -10 }, 4), 'hitTestLayer missed rect center');
+assert(!hitTestLayer(rectLayer, { x: 100, y: 100 }, 4), 'hitTestLayer false positive outside rect');
+
+const pathLayer: PathLayer = {
+  id: 't-path',
+  slotId: 'slot-a',
+  name: 'Path',
+  visible: true,
+  locked: false,
+  opacity: 1,
+  transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+  fillEnabled: true,
+  fillColor: '#38bdf8',
+  strokeEnabled: true,
+  strokeColor: '#ffffff',
+  strokeWidth: 2,
+  kind: 'path',
+  anchors: fitted.anchors,
+  closed: true,
+};
+assert(hitTestLayer(pathLayer, { x: 0, y: 0 }, 4), 'hitTestLayer missed closed Bezier center');
+assert(!hitTestLayer(pathLayer, { x: 200, y: 200 }, 4), 'hitTestLayer false positive outside closed Bezier');
+
+console.log(
+  `OK   Phase 2 Bezier/HitTest checks passed (freehand anchors=${fitted.anchors.length}, area=${fittedArea.toFixed(0)})`
+);
+
 if (failures > 0) {
   throw new Error(`Verification FAILED with ${failures} error(s).`);
 } else {
-  console.log('\nAll 9 Base Grids, 17 Wallpaper Groups, and 15 Multi-Polygon Presets passed geometry verification!');
+  console.log('\nAll Phase 1 + Phase 2 geometry and Bezier checks passed!');
 }

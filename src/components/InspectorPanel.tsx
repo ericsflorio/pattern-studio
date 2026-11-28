@@ -1,15 +1,26 @@
-import React from 'react';
-import { FlipHorizontal, FlipVertical, Grid, Layers, RotateCw, Shapes } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  FlipHorizontal,
+  FlipVertical,
+  Grid,
+  Layers,
+  PenTool,
+  RotateCw,
+  Shapes,
+} from 'lucide-react';
 import { BASE_GRID_META } from '../engine/gridEngine.ts';
 import { MULTI_POLYGON_META, type MultiPolygonGroup } from '../engine/multiTileEngine.ts';
 import { WALLPAPER_GROUPS_META } from '../engine/symmetryEngine.ts';
 import { usePatternStore } from '../store/usePatternStore.ts';
 import type { BaseGridType, DemoMotifStyle, TileSlot } from '../types/pattern.ts';
+import { LayersAndColorsPanel } from './LayersAndColorsPanel.tsx';
 
 interface InspectorPanelProps {
   slots: TileSlot[];
   isPeriodic: boolean;
 }
+
+type InspectorTab = 'draw' | 'grids' | 'multi';
 
 const MULTI_GROUP_TITLES: Record<MultiPolygonGroup, string> = {
   archimedean: '8 Tesselações Arquimedianas (Multi-Polígonos)',
@@ -30,10 +41,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 }) => {
   const { state, dispatch } = usePatternStore();
   const { config, selectedSlotId } = state;
+  const [activeTab, setActiveTab] = useState<InspectorTab>('draw');
 
-  const isMultiTab = config.category === 'multi-polygon';
+  const isMultiCategory = config.category === 'multi-polygon';
   const showAspectSlider =
-    !isMultiTab &&
+    !isMultiCategory &&
     ((config.useWallpaperPreset &&
       ['p1', 'p2', 'pm', 'pg', 'cm', 'pmm', 'pmg', 'pgg', 'cmm'].includes(
         config.wallpaperGroup
@@ -44,47 +56,59 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         )));
 
   const showBrickSlider =
-    !isMultiTab &&
+    !isMultiCategory &&
     !config.useWallpaperPreset &&
     (config.gridType === 'brick-h' || config.gridType === 'brick-v');
 
   const showAngleSlider =
-    !isMultiTab &&
+    !isMultiCategory &&
     !config.useWallpaperPreset &&
     (config.gridType === 'rhombic' || config.gridType === 'parallelogram');
 
   const isPenrose =
-    isMultiTab &&
+    isMultiCategory &&
     (config.multiPolygonPreset === 'penrose-p2' ||
       config.multiPolygonPreset === 'penrose-p3');
 
   return (
     <aside className="inspector-panel">
-      {/* Top Category Tabs */}
+      {/* Top 3 Tabs */}
       <div className="tab-bar">
         <button
-          className={`tab-btn ${!isMultiTab ? 'active' : ''}`}
-          onClick={() =>
-            dispatch({ type: 'UPDATE_CONFIG', patch: { category: 'grid-symmetry' } })
-          }
+          className={`tab-btn ${activeTab === 'draw' ? 'active' : ''}`}
+          onClick={() => setActiveTab('draw')}
         >
-          <Grid size={14} />
-          <span>Grids & Simetrias</span>
+          <PenTool size={13} />
+          <span>Desenho</span>
         </button>
         <button
-          className={`tab-btn ${isMultiTab ? 'active' : ''}`}
-          onClick={() =>
-            dispatch({ type: 'UPDATE_CONFIG', patch: { category: 'multi-polygon' } })
-          }
+          className={`tab-btn ${activeTab === 'grids' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('grids');
+            dispatch({ type: 'UPDATE_CONFIG', patch: { category: 'grid-symmetry' } });
+          }}
         >
-          <Shapes size={14} />
-          <span>Multi-Polígonos</span>
+          <Grid size={13} />
+          <span>Grids</span>
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'multi' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('multi');
+            dispatch({ type: 'UPDATE_CONFIG', patch: { category: 'multi-polygon' } });
+          }}
+        >
+          <Shapes size={13} />
+          <span>Multi</span>
         </button>
       </div>
 
       <div className="inspector-scroll">
-        {/* TAB 1: GRIDS & WALLPAPER SYMMETRIES */}
-        {!isMultiTab && (
+        {/* TAB 1: DRAWING LAYERS, PROPERTIES & GLOBAL PALETTE */}
+        {activeTab === 'draw' && <LayersAndColorsPanel slots={slots} />}
+
+        {/* TAB 2: GRIDS & WALLPAPER SYMMETRIES */}
+        {activeTab === 'grids' && (
           <>
             <div className="section-block">
               <div className="section-title">Modo Estrutural</div>
@@ -170,7 +194,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </div>
                 </div>
 
-                {/* Custom Tile Rotation Matrix */}
                 <div className="section-block">
                   <div className="section-title">
                     <span>Matriz de Rotação por Tile</span>
@@ -265,8 +288,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </>
         )}
 
-        {/* TAB 2: MULTI-POLYGON TESSELLATIONS */}
-        {isMultiTab && (
+        {/* TAB 3: MULTI-POLYGON TESSELLATIONS */}
+        {activeTab === 'multi' && (
           <>
             {(['archimedean', 'classical-dual', 'quasi-periodic'] as MultiPolygonGroup[]).map(
               (groupKey) => {
@@ -311,140 +334,142 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </>
         )}
 
-        {/* GEOMETRIC PARAMETERS */}
-        <div className="section-block">
-          <div className="section-title">Parâmetros da Malha</div>
+        {/* GEOMETRIC PARAMETERS (when on Grids or Multi tab) */}
+        {activeTab !== 'draw' && (
+          <div className="section-block">
+            <div className="section-title">Parâmetros da Malha</div>
 
-          <div className="control-row">
-            <div className="control-header">
-              <span>Tamanho Base</span>
-              <span className="mono">{config.tileSize} px</span>
+            <div className="control-row">
+              <div className="control-header">
+                <span>Tamanho Base</span>
+                <span className="mono">{config.tileSize} px</span>
+              </div>
+              <input
+                type="range"
+                min={60}
+                max={320}
+                step={4}
+                value={config.tileSize}
+                onChange={(e) =>
+                  dispatch({
+                    type: 'UPDATE_CONFIG',
+                    patch: { tileSize: parseInt(e.target.value, 10) },
+                  })
+                }
+              />
             </div>
-            <input
-              type="range"
-              min={60}
-              max={320}
-              step={4}
-              value={config.tileSize}
-              onChange={(e) =>
-                dispatch({
-                  type: 'UPDATE_CONFIG',
-                  patch: { tileSize: parseInt(e.target.value, 10) },
-                })
-              }
-            />
+
+            {showAspectSlider && (
+              <div className="control-row">
+                <div className="control-header">
+                  <span>Proporção (Altura / Largura)</span>
+                  <span className="mono">{config.aspectRatio.toFixed(2)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.45}
+                  max={2.0}
+                  step={0.05}
+                  value={config.aspectRatio}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_CONFIG',
+                      patch: { aspectRatio: parseFloat(e.target.value) },
+                    })
+                  }
+                />
+              </div>
+            )}
+
+            {showBrickSlider && (
+              <div className="control-row">
+                <div className="control-header">
+                  <span>Deslocamento Tijolo</span>
+                  <span className="mono">{Math.round(config.brickOffset * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={config.brickOffset}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_CONFIG',
+                      patch: { brickOffset: parseFloat(e.target.value) },
+                    })
+                  }
+                />
+                <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
+                  {[
+                    { label: '1/2', val: 0.5 },
+                    { label: '1/3', val: 1 / 3 },
+                    { label: '1/4', val: 0.25 },
+                  ].map((q) => (
+                    <button
+                      key={q.label}
+                      className="btn btn-xs"
+                      onClick={() =>
+                        dispatch({
+                          type: 'UPDATE_CONFIG',
+                          patch: { brickOffset: q.val },
+                        })
+                      }
+                    >
+                      {q.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {showAngleSlider && (
+              <div className="control-row">
+                <div className="control-header">
+                  <span>Ângulo da Malha</span>
+                  <span className="mono">{config.shearAngleDeg}°</span>
+                </div>
+                <input
+                  type="range"
+                  min={30}
+                  max={150}
+                  step={1}
+                  value={config.shearAngleDeg}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_CONFIG',
+                      patch: { shearAngleDeg: parseInt(e.target.value, 10) },
+                    })
+                  }
+                />
+              </div>
+            )}
+
+            {isPenrose && (
+              <div className="control-row">
+                <div className="control-header">
+                  <span>Gerações Penrose</span>
+                  <span className="mono">{config.penroseGenerations}</span>
+                </div>
+                <input
+                  type="range"
+                  min={3}
+                  max={6}
+                  step={1}
+                  value={config.penroseGenerations}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_CONFIG',
+                      patch: { penroseGenerations: parseInt(e.target.value, 10) },
+                    })
+                  }
+                />
+              </div>
+            )}
           </div>
+        )}
 
-          {showAspectSlider && (
-            <div className="control-row">
-              <div className="control-header">
-                <span>Proporção (Altura / Largura)</span>
-                <span className="mono">{config.aspectRatio.toFixed(2)}x</span>
-              </div>
-              <input
-                type="range"
-                min={0.45}
-                max={2.0}
-                step={0.05}
-                value={config.aspectRatio}
-                onChange={(e) =>
-                  dispatch({
-                    type: 'UPDATE_CONFIG',
-                    patch: { aspectRatio: parseFloat(e.target.value) },
-                  })
-                }
-              />
-            </div>
-          )}
-
-          {showBrickSlider && (
-            <div className="control-row">
-              <div className="control-header">
-                <span>Deslocamento Tijolo</span>
-                <span className="mono">{Math.round(config.brickOffset * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={config.brickOffset}
-                onChange={(e) =>
-                  dispatch({
-                    type: 'UPDATE_CONFIG',
-                    patch: { brickOffset: parseFloat(e.target.value) },
-                  })
-                }
-              />
-              <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
-                {[
-                  { label: '1/2', val: 0.5 },
-                  { label: '1/3', val: 1 / 3 },
-                  { label: '1/4', val: 0.25 },
-                ].map((q) => (
-                  <button
-                    key={q.label}
-                    className="btn btn-xs"
-                    onClick={() =>
-                      dispatch({
-                        type: 'UPDATE_CONFIG',
-                        patch: { brickOffset: q.val },
-                      })
-                    }
-                  >
-                    {q.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {showAngleSlider && (
-            <div className="control-row">
-              <div className="control-header">
-                <span>Ângulo da Malha</span>
-                <span className="mono">{config.shearAngleDeg}°</span>
-              </div>
-              <input
-                type="range"
-                min={30}
-                max={150}
-                step={1}
-                value={config.shearAngleDeg}
-                onChange={(e) =>
-                  dispatch({
-                    type: 'UPDATE_CONFIG',
-                    patch: { shearAngleDeg: parseInt(e.target.value, 10) },
-                  })
-                }
-              />
-            </div>
-          )}
-
-          {isPenrose && (
-            <div className="control-row">
-              <div className="control-header">
-                <span>Gerações Penrose</span>
-                <span className="mono">{config.penroseGenerations}</span>
-              </div>
-              <input
-                type="range"
-                min={3}
-                max={6}
-                step={1}
-                value={config.penroseGenerations}
-                onChange={(e) =>
-                  dispatch({
-                    type: 'UPDATE_CONFIG',
-                    patch: { penroseGenerations: parseInt(e.target.value, 10) },
-                  })
-                }
-              />
-            </div>
-          )}
-        </div>
-
-        {/* SLOTS & APPEARANCE */}
+        {/* SLOTS & APPEARANCE (always available below) */}
         <div className="section-block">
           <div className="section-title">
             <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -492,7 +517,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             })}
           </div>
 
-          {/* Alternating Escher-style Coloring */}
           <div
             style={{
               display: 'flex',
@@ -538,7 +562,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </div>
           )}
 
-          {/* Demo Motif Selector */}
           <div className="control-row" style={{ marginTop: 6 }}>
             <div className="control-header">
               <span>Motivo de Teste (Simetria e Bordas)</span>
@@ -558,7 +581,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </div>
           </div>
 
-          {/* Canvas Background */}
           <div
             style={{
               display: 'flex',

@@ -1,12 +1,163 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createLayerId,
+  fitFreehandToBezier,
+  getLayerLocalBounds,
+  getLayerTransformMatrix,
+  hitTestBezierSegment,
+  hitTestLayer,
+  recenterPathLayer,
+  splitBezierSegment,
+} from '../engine/bezierUtils.ts';
 import { renderPatternCanvas } from '../engine/canvasRenderer.ts';
-import { applyMat, matInvert, pointInPolygon } from '../engine/math2d.ts';
+import {
+  applyMat,
+  matInvert,
+  matMultiply,
+  matRotate,
+  pointInPolygon,
+  vecDist,
+} from '../engine/math2d.ts';
 import { usePatternStore } from '../store/usePatternStore.ts';
-import type { Bounds2D, TilingResult, Vec2 } from '../types/pattern.ts';
+import type {
+  ActiveTool,
+  BezierAnchor,
+  Bounds2D,
+  PathLayer,
+  PatternLayer,
+  PrimitiveKind,
+  PrimitiveLayer,
+  TileInstance,
+  TileSlot,
+  TilingResult,
+  Vec2,
+} from '../types/pattern.ts';
 
 interface CanvasViewportProps {
   tiling: TilingResult;
   onViewportBoundsChange: (bounds: Bounds2D) => void;
+}
+
+const PRIMITIVE_TOOLS: readonly PrimitiveKind[] = [
+  'rect',
+  'ellipse',
+  'triangle',
+  'polygon',
+  'star',
+  'line',
+];
+
+const PRIMITIVE_NAMES: Record<PrimitiveKind, string> = {
+  rect: 'Retângulo',
+  ellipse: 'Elipse',
+  triangle: 'Triângulo',
+  polygon: 'Polígono',
+  star: 'Estrela',
+  line: 'Linha',
+};
+
+function isPrimitiveTool(t: ActiveTool): t is PrimitiveKind {
+  return (PRIMITIVE_TOOLS as readonly string[]).includes(t);
+}
+
+type GizmoHandle =
+  | 'rotate'
+  | 'nw'
+  | 'n'
+  | 'ne'
+  | 'e'
+  | 'se'
+  | 's'
+  | 'sw'
+  | 'w';
+
+type DragMode =
+  | { kind: 'none' }
+  | { kind: 'pan'; startX: number; startY: number; camX: number; camY: number }
+  | {
+      kind: 'move-layer';
+      layerId: string;
+      slotId: string;
+      startSlotPt: Vec2;
+      origX: number;
+      origY: number;
+    }
+  | {
+      kind: 'rotate-layer';
+      layerId: string;
+      slotId: string;
+      centerWorld: Vec2;
+      startAngle: number;
+      origRot: number;
+    }
+  | {
+      kind: 'scale-layer';
+      layerId: string;
+      slotId: string;
+      handle: GizmoHandle;
+      origScaleX: number;
+      origScaleY: number;
+      origX: number;
+      origY: number;
+      bounds: Bounds2D;
+    }
+  | {
+      kind: 'draw-primitive';
+      primitive: PrimitiveKind;
+      slotId: string;
+      startSlotPt: Vec2;
+    }
+  | {
+      kind: 'draw-freehand';
+      slotId: string;
+      points: Vec2[];
+    }
+  | {
+      kind: 'pen-handle';
+      slotId: string;
+    }
+  | {
+      kind: 'drag-anchor';
+      layerId: string;
+      slotId: string;
+      anchorIndex: number;
+    }
+  | {
+      kind: 'drag-handle';
+      layerId: string;
+      slotId: string;
+      anchorIndex: number;
+      which: 'in' | 'out';
+    };
+
+/** Snaps a slot-local point to the slot's center, vertices, or edge midpoints. */
+function snapSlotPoint(
+  slotPt: Vec2,
+  slot: TileSlot | undefined,
+  zoom: number,
+  enabled: boolean
+): { point: Vec2; snapped: boolean } {
+  if (!enabled || !slot) return { point: slotPt, snapped: false };
+  const threshold = 10 / Math.max(0.2, zoom);
+  const candidates: Vec2[] = [{ x: 0, y: 0 }];
+  for (let i = 0; i < slot.polygon.length; i++) {
+    const a = slot.polygon[i];
+    const b = slot.polygon[(i + 1) % slot.polygon.length];
+    candidates.push(a);
+    candidates.push({ x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 });
+  }
+  let best = slotPt;
+  let bestD = threshold;
+  let snapped = false;
+  for (const c of candidates) {
+    const d = vecDist(slotPt, c);
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+      snapped = true;
+    }
+  }
+  return { point: best, snapped };
 }
 
 export const CanvasViewport: React.FC<CanvasViewportProps> = ({
@@ -14,22 +165,61 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onViewportBoundsChange,
 }) => {
   const { state, dispatch } = usePatternStore();
-  const { config, camera, view, selectedSlotId, activeTool } = state;
+  const {
+    config,
+    camera,
+    view,
+    selectedSlotId,
+    selectedLayerId,
+    selectedAnchorIndex,
+    activeTool,
+    freehandSmoothness,
+  } = state;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState({ width: 900, height: 650 });
   const [spacePressed, setSpacePressed] = useState(false);
   const [cursorWorld, setCursorWorld] = useState<Vec2>({ x: 0, y: 0 });
-  const dragRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    camX: number;
-    camY: number;
-  }>({ active: false, startX: 0, startY: 0, camX: 0, camY: 0 });
+  const [snapWorldPt, setSnapWorldPt] = useState<Vec2 | null>(null);
 
-  // Observe container resize so the canvas fills available space crisply
+  const [draftLayer, setDraftLayer] = useState<PatternLayer | null>(null);
+  const [penDraft, setPenDraft] = useState<{
+    slotId: string;
+    anchors: BezierAnchor[];
+    cursorSlotPt: Vec2 | null;
+    hoverClosingAnchor: boolean;
+  } | null>(null);
+  const [freehandDraft, setFreehandDraft] = useState<{
+    slotId: string;
+    points: Vec2[];
+    strokeColor: string;
+    strokeWidth: number;
+  } | null>(null);
+
+  const dragRef = useRef<DragMode>({ kind: 'none' });
+
+  const selectedLayer = useMemo(
+    () => config.layers.find((l) => l.id === selectedLayerId) ?? null,
+    [config.layers, selectedLayerId]
+  );
+
+  const primaryBySlot = useMemo(() => {
+    const map = new Map<string, TileInstance>();
+    for (const inst of tiling.instances) {
+      if (inst.isPrimary && !map.has(inst.slotId)) {
+        map.set(inst.slotId, inst);
+      }
+    }
+    return map;
+  }, [tiling.instances]);
+
+  const slotMap = useMemo(
+    () => new Map(tiling.slots.map((s) => [s.id, s])),
+    [tiling.slots]
+  );
+
+  // Observe container resize
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -44,7 +234,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // Recompute world-space viewport bounds whenever size or camera changes
   const viewportBounds = useMemo<Bounds2D>(() => {
     const halfW = size.width / (2 * camera.zoom);
     const halfH = size.height / (2 * camera.zoom);
@@ -62,7 +251,49 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     onViewportBoundsChange(viewportBounds);
   }, [viewportBounds, onViewportBoundsChange]);
 
-  // Global keyboard shortcuts (G, M, C, V, H, 0, Space)
+  const commitPenPath = useCallback(
+    (closed: boolean) => {
+      if (!penDraft || penDraft.anchors.length < 2) {
+        setPenDraft(null);
+        return;
+      }
+      const primarySwatch = config.swatches[0];
+      const rawPath: PathLayer = {
+        id: createLayerId('path'),
+        slotId: penDraft.slotId,
+        name: `Curva Bezier ${config.layers.length + 1}`,
+        visible: true,
+        locked: false,
+        opacity: 1,
+        transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+        fillEnabled: closed,
+        fillColor: primarySwatch?.hex ?? '#38bdf8',
+        fillSwatchId: primarySwatch?.id ?? null,
+        strokeEnabled: true,
+        strokeColor: '#f8fafc',
+        strokeSwatchId: null,
+        strokeWidth: 2.5,
+        kind: 'path',
+        anchors: penDraft.anchors,
+        closed,
+      };
+      dispatch({ type: 'ADD_LAYER', layer: recenterPathLayer(rawPath) });
+      setPenDraft(null);
+    },
+    [penDraft, config.layers.length, config.swatches, dispatch]
+  );
+
+  // Cancel or clear drafts if user switches away from Pen/Freehand
+  useEffect(() => {
+    if (activeTool !== 'pen' && penDraft) {
+      setPenDraft(null);
+    }
+    if (activeTool !== 'freehand' && freehandDraft) {
+      setFreehandDraft(null);
+    }
+  }, [activeTool, penDraft, freehandDraft]);
+
+  // Global keyboard shortcuts
   useEffect(() => {
     const isInputFocused = (target: EventTarget | null) =>
       target instanceof HTMLInputElement ||
@@ -71,34 +302,108 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (isInputFocused(e.target)) return;
+
+      const ctrl = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (ctrl && key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) dispatch({ type: 'REDO' });
+        else dispatch({ type: 'UNDO' });
+        return;
+      }
+      if (ctrl && key === 'y') {
+        e.preventDefault();
+        dispatch({ type: 'REDO' });
+        return;
+      }
+      if (ctrl && key === 'd') {
+        e.preventDefault();
+        if (selectedLayerId) dispatch({ type: 'DUPLICATE_LAYER', layerId: selectedLayerId });
+        return;
+      }
+      if (ctrl && key === 'c') {
+        e.preventDefault();
+        dispatch({ type: 'COPY_SELECTED_LAYER' });
+        return;
+      }
+      if (ctrl && key === 'v') {
+        e.preventDefault();
+        dispatch({ type: 'PASTE_LAYER' });
+        return;
+      }
+
       if (e.code === 'Space') {
         e.preventDefault();
         setSpacePressed(true);
         return;
       }
-      const key = e.key.toLowerCase();
-      if (key === 'g') {
+
+      if (key === 'enter' && activeTool === 'pen' && penDraft) {
+        e.preventDefault();
+        commitPenPath(false);
+        return;
+      }
+      if (key === 'escape' && activeTool === 'pen' && penDraft) {
+        e.preventDefault();
+        if (penDraft.anchors.length >= 2) commitPenPath(false);
+        else setPenDraft(null);
+        return;
+      }
+
+      if ((key === 'delete' || key === 'backspace') && !ctrl) {
+        if (
+          activeTool === 'node' &&
+          selectedLayer?.kind === 'path' &&
+          selectedAnchorIndex !== null &&
+          selectedLayer.anchors.length > 2
+        ) {
+          e.preventDefault();
+          const nextAnchors = selectedLayer.anchors.filter(
+            (_, i) => i !== selectedAnchorIndex
+          );
+          dispatch({
+            type: 'UPDATE_LAYER',
+            layerId: selectedLayer.id,
+            patch: { anchors: nextAnchors },
+          });
+          dispatch({ type: 'SELECT_ANCHOR', index: null });
+          return;
+        }
+        if (selectedLayerId) {
+          e.preventDefault();
+          dispatch({ type: 'DELETE_LAYER', layerId: selectedLayerId });
+          return;
+        }
+      }
+
+      if (ctrl) return;
+      if (key === 'v') dispatch({ type: 'SET_TOOL', tool: 'select' });
+      else if (key === 'a') dispatch({ type: 'SET_TOOL', tool: 'node' });
+      else if (key === 'h') dispatch({ type: 'SET_TOOL', tool: 'pan' });
+      else if (key === 'p') dispatch({ type: 'SET_TOOL', tool: 'pen' });
+      else if (key === 'b') dispatch({ type: 'SET_TOOL', tool: 'freehand' });
+      else if (key === 'r') dispatch({ type: 'SET_TOOL', tool: 'rect' });
+      else if (key === 'o') dispatch({ type: 'SET_TOOL', tool: 'ellipse' });
+      else if (key === 't') dispatch({ type: 'SET_TOOL', tool: 'triangle' });
+      else if (key === 'y') dispatch({ type: 'SET_TOOL', tool: 'polygon' });
+      else if (key === 's') dispatch({ type: 'SET_TOOL', tool: 'star' });
+      else if (key === 'l') dispatch({ type: 'SET_TOOL', tool: 'line' });
+      else if (key === 'g')
         dispatch({ type: 'UPDATE_VIEW', patch: { showGuides: !view.showGuides } });
-      } else if (key === 'm') {
-        dispatch({ type: 'CYCLE_DEMO_MOTIF' });
-      } else if (key === 'c') {
+      else if (key === 'n')
+        dispatch({ type: 'UPDATE_VIEW', patch: { snapEnabled: !view.snapEnabled } });
+      else if (key === 'm') dispatch({ type: 'CYCLE_DEMO_MOTIF' });
+      else if (key === 'c')
         dispatch({
           type: 'UPDATE_CONFIG',
           patch: { alternatingColoring: !config.alternatingColoring },
         });
-      } else if (key === 'v') {
-        dispatch({ type: 'SET_TOOL', tool: 'select' });
-      } else if (key === 'h') {
-        dispatch({ type: 'SET_TOOL', tool: 'pan' });
-      } else if (key === '0') {
-        dispatch({ type: 'RESET_CAMERA' });
-      }
+      else if (key === '0') dispatch({ type: 'RESET_CAMERA' });
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        setSpacePressed(false);
-      }
+      if (e.code === 'Space') setSpacePressed(false);
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -107,9 +412,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [dispatch, view.showGuides, config.alternatingColoring]);
+  }, [
+    dispatch,
+    activeTool,
+    penDraft,
+    commitPenPath,
+    selectedLayer,
+    selectedLayerId,
+    selectedAnchorIndex,
+    view.showGuides,
+    view.snapEnabled,
+    config.alternatingColoring,
+  ]);
 
-  // Render Canvas 2D whenever state or tiling changes
+  // Render Canvas 2D
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -128,8 +444,31 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       camera,
       view,
       selectedSlotId,
+      overlay: {
+        activeTool,
+        selectedLayer,
+        selectedAnchorIndex,
+        draftLayer,
+        penDraft,
+        freehandDraft,
+        snapWorldPt,
+      },
     });
-  }, [size, config, tiling, camera, view, selectedSlotId]);
+  }, [
+    size,
+    config,
+    tiling,
+    camera,
+    view,
+    selectedSlotId,
+    activeTool,
+    selectedLayer,
+    selectedAnchorIndex,
+    draftLayer,
+    penDraft,
+    freehandDraft,
+    snapWorldPt,
+  ]);
 
   const screenToWorld = (clientX: number, clientY: number): Vec2 => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -142,6 +481,63 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     };
   };
 
+  const worldToSlot = (worldPt: Vec2, slotId: string): Vec2 => {
+    const primary = primaryBySlot.get(slotId);
+    if (!primary) return worldPt;
+    const inv = matInvert(primary.transform);
+    return inv ? applyMat(inv, worldPt) : worldPt;
+  };
+
+  const slotToWorld = (slotPt: Vec2, slotId: string): Vec2 => {
+    const primary = primaryBySlot.get(slotId);
+    return primary ? applyMat(primary.transform, slotPt) : slotPt;
+  };
+
+  const hitTestGizmoHandle = (
+    worldPt: Vec2,
+    layer: PatternLayer
+  ): GizmoHandle | null => {
+    const primary = primaryBySlot.get(layer.slotId);
+    if (!primary) return null;
+    const bounds = getLayerLocalBounds(layer);
+    const worldMat = matMultiply(
+      primary.transform,
+      getLayerTransformMatrix(layer.transform)
+    );
+    const midX = (bounds.minX + bounds.maxX) * 0.5;
+    const midY = (bounds.minY + bounds.maxY) * 0.5;
+
+    const topMid = applyMat(worldMat, { x: midX, y: bounds.minY });
+    const centerW = applyMat(worldMat, { x: midX, y: midY });
+    const dir = { x: topMid.x - centerW.x, y: topMid.y - centerW.y };
+    const dirLen = Math.hypot(dir.x, dir.y) || 1;
+    const invZ = 1 / Math.max(0.15, camera.zoom);
+    const rotHandle = {
+      x: topMid.x + (dir.x / dirLen) * 26 * invZ,
+      y: topMid.y + (dir.y / dirLen) * 26 * invZ,
+    };
+
+    const tol = 9 * invZ;
+    if (vecDist(worldPt, rotHandle) <= tol) return 'rotate';
+
+    const handles: Array<{ id: GizmoHandle; pt: Vec2 }> = [
+      { id: 'nw', pt: { x: bounds.minX, y: bounds.minY } },
+      { id: 'n', pt: { x: midX, y: bounds.minY } },
+      { id: 'ne', pt: { x: bounds.maxX, y: bounds.minY } },
+      { id: 'e', pt: { x: bounds.maxX, y: midY } },
+      { id: 'se', pt: { x: bounds.maxX, y: bounds.maxY } },
+      { id: 's', pt: { x: midX, y: bounds.maxY } },
+      { id: 'sw', pt: { x: bounds.minX, y: bounds.maxY } },
+      { id: 'w', pt: { x: bounds.minX, y: midY } },
+    ];
+    for (const h of handles) {
+      if (vecDist(worldPt, applyMat(worldMat, h.pt)) <= tol) {
+        return h.id;
+      }
+    }
+    return null;
+  };
+
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
     const rect = e.currentTarget.getBoundingClientRect();
@@ -151,7 +547,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
     const nextZoom = Math.max(0.12, Math.min(10, camera.zoom * factor));
 
-    // Keep the point under the cursor stationary during zoom
     const worldX = (sx - size.width / 2 - camera.x) / camera.zoom;
     const worldY = (sy - size.height / 2 - camera.y) / camera.zoom;
     const nextX = sx - size.width / 2 - worldX * nextZoom;
@@ -164,10 +559,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const shouldPan = activeTool === 'pan' || spacePressed || e.button === 1 || e.button === 2;
+    const shouldPan =
+      activeTool === 'pan' || spacePressed || e.button === 1 || e.button === 2;
     if (shouldPan) {
       dragRef.current = {
-        active: true,
+        kind: 'pan',
         startX: e.clientX,
         startY: e.clientY,
         camX: camera.x,
@@ -176,79 +572,791 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
-    if (e.button === 0) {
-      const worldPt = screenToWorld(e.clientX, e.clientY);
-      const slotMap = new Map(tiling.slots.map((s) => [s.id, s]));
+    if (e.button !== 0) return;
+    const worldPt = screenToWorld(e.clientX, e.clientY);
 
-      // Hit-test tile instances (test primary tiles first, then others)
-      for (const inst of tiling.instances) {
-        const slot = slotMap.get(inst.slotId);
-        if (!slot) continue;
-        const inv = matInvert(inst.transform);
-        if (!inv) continue;
-        const localPt = applyMat(inv, worldPt);
-        if (pointInPolygon(localPt, slot.polygon)) {
-          dispatch({ type: 'SELECT_SLOT', slotId: slot.id });
+    // 1. PRIMITIVE CREATION TOOLS
+    if (isPrimitiveTool(activeTool)) {
+      const slot = slotMap.get(selectedSlotId);
+      const rawSlotPt = worldToSlot(worldPt, selectedSlotId);
+      const snapped = snapSlotPoint(rawSlotPt, slot, camera.zoom, view.snapEnabled);
+      dragRef.current = {
+        kind: 'draw-primitive',
+        primitive: activeTool,
+        slotId: selectedSlotId,
+        startSlotPt: snapped.point,
+      };
+      return;
+    }
+
+    // 2. FREEHAND TOOL
+    if (activeTool === 'freehand') {
+      const slotPt = worldToSlot(worldPt, selectedSlotId);
+      const primarySwatch = config.swatches[0];
+      dragRef.current = {
+        kind: 'draw-freehand',
+        slotId: selectedSlotId,
+        points: [slotPt],
+      };
+      setFreehandDraft({
+        slotId: selectedSlotId,
+        points: [slotPt],
+        strokeColor: primarySwatch?.hex ?? '#38bdf8',
+        strokeWidth: 2.5,
+      });
+      return;
+    }
+
+    // 3. PEN TOOL (Bezier)
+    if (activeTool === 'pen') {
+      const targetSlotId = penDraft?.slotId ?? selectedSlotId;
+      const slot = slotMap.get(targetSlotId);
+      const rawSlotPt = worldToSlot(worldPt, targetSlotId);
+      const snapped = snapSlotPoint(rawSlotPt, slot, camera.zoom, view.snapEnabled);
+
+      if (penDraft && penDraft.anchors.length >= 2) {
+        const firstAnchorWorld = slotToWorld(penDraft.anchors[0].pos, targetSlotId);
+        if (vecDist(worldPt, firstAnchorWorld) <= 10 / Math.max(0.2, camera.zoom)) {
+          commitPenPath(true);
           return;
         }
+      }
+
+      const newAnchor: BezierAnchor = {
+        pos: snapped.point,
+        inHandle: { x: 0, y: 0 },
+        outHandle: { x: 0, y: 0 },
+        symmetric: true,
+      };
+      setPenDraft((prev) => ({
+        slotId: targetSlotId,
+        anchors: [...(prev?.anchors ?? []), newAnchor],
+        cursorSlotPt: snapped.point,
+        hoverClosingAnchor: false,
+      }));
+      dragRef.current = { kind: 'pen-handle', slotId: targetSlotId };
+      return;
+    }
+
+    // 4. NODE EDIT TOOL (Bezier anchors & handles)
+    if (activeTool === 'node') {
+      if (selectedLayer && selectedLayer.kind === 'path' && !selectedLayer.locked) {
+        const primary = primaryBySlot.get(selectedLayer.slotId);
+        if (primary) {
+          const slotToWorldMat = matMultiply(
+            primary.transform,
+            getLayerTransformMatrix(selectedLayer.transform)
+          );
+          const worldToLayerMat = matInvert(slotToWorldMat);
+          const invZ = 1 / Math.max(0.2, camera.zoom);
+          const tol = 9 * invZ;
+
+          // Check handles first
+          for (let i = 0; i < selectedLayer.anchors.length; i++) {
+            const a = selectedLayer.anchors[i];
+            const inW = applyMat(slotToWorldMat, {
+              x: a.pos.x + a.inHandle.x,
+              y: a.pos.y + a.inHandle.y,
+            });
+            if (
+              Math.hypot(a.inHandle.x, a.inHandle.y) > 0.5 &&
+              vecDist(worldPt, inW) <= tol
+            ) {
+              dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+              dispatch({ type: 'SELECT_ANCHOR', index: i });
+              dragRef.current = {
+                kind: 'drag-handle',
+                layerId: selectedLayer.id,
+                slotId: selectedLayer.slotId,
+                anchorIndex: i,
+                which: 'in',
+              };
+              return;
+            }
+            const outW = applyMat(slotToWorldMat, {
+              x: a.pos.x + a.outHandle.x,
+              y: a.pos.y + a.outHandle.y,
+            });
+            if (
+              Math.hypot(a.outHandle.x, a.outHandle.y) > 0.5 &&
+              vecDist(worldPt, outW) <= tol
+            ) {
+              dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+              dispatch({ type: 'SELECT_ANCHOR', index: i });
+              dragRef.current = {
+                kind: 'drag-handle',
+                layerId: selectedLayer.id,
+                slotId: selectedLayer.slotId,
+                anchorIndex: i,
+                which: 'out',
+              };
+              return;
+            }
+          }
+
+          // Check anchor positions
+          for (let i = 0; i < selectedLayer.anchors.length; i++) {
+            const a = selectedLayer.anchors[i];
+            const pW = applyMat(slotToWorldMat, a.pos);
+            if (vecDist(worldPt, pW) <= tol) {
+              dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+              dispatch({ type: 'SELECT_ANCHOR', index: i });
+              dragRef.current = {
+                kind: 'drag-anchor',
+                layerId: selectedLayer.id,
+                slotId: selectedLayer.slotId,
+                anchorIndex: i,
+              };
+              return;
+            }
+          }
+
+          // Check clicking directly on a curve segment to insert a new node
+          if (worldToLayerMat) {
+            const layerLocalPt = applyMat(worldToLayerMat, worldPt);
+            const segHit = hitTestBezierSegment(
+              selectedLayer.anchors,
+              selectedLayer.closed,
+              layerLocalPt,
+              8 * invZ
+            );
+            if (segHit) {
+              const nextAnchors = splitBezierSegment(
+                selectedLayer.anchors,
+                selectedLayer.closed,
+                segHit.segmentIndex,
+                segHit.t
+              );
+              dispatch({
+                type: 'UPDATE_LAYER',
+                layerId: selectedLayer.id,
+                patch: { anchors: nextAnchors },
+              });
+              dispatch({ type: 'SELECT_ANCHOR', index: segHit.segmentIndex + 1 });
+              return;
+            }
+          }
+        }
+      }
+      // Fallback: let user click another PathLayer to select it for node editing
+    }
+
+    // 5. SELECT TOOL (or fallback from Node tool): Gizmo handles first
+    if (activeTool === 'select' && selectedLayer && !selectedLayer.locked) {
+      const handle = hitTestGizmoHandle(worldPt, selectedLayer);
+      if (handle) {
+        dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+        if (handle === 'rotate') {
+          const primary = primaryBySlot.get(selectedLayer.slotId);
+          const centerWorld = primary
+            ? applyMat(primary.transform, {
+                x: selectedLayer.transform.x,
+                y: selectedLayer.transform.y,
+              })
+            : worldPt;
+          const startAngle = Math.atan2(
+            worldPt.y - centerWorld.y,
+            worldPt.x - centerWorld.x
+          );
+          dragRef.current = {
+            kind: 'rotate-layer',
+            layerId: selectedLayer.id,
+            slotId: selectedLayer.slotId,
+            centerWorld,
+            startAngle,
+            origRot: selectedLayer.transform.rotation,
+          };
+          return;
+        }
+        dragRef.current = {
+          kind: 'scale-layer',
+          layerId: selectedLayer.id,
+          slotId: selectedLayer.slotId,
+          handle,
+          origScaleX: selectedLayer.transform.scaleX,
+          origScaleY: selectedLayer.transform.scaleY,
+          origX: selectedLayer.transform.x,
+          origY: selectedLayer.transform.y,
+          bounds: getLayerLocalBounds(selectedLayer),
+        };
+        return;
+      }
+    }
+
+    // Hit-test layers on primary tiles (topmost layer first)
+    const strokeTol = 8 / Math.max(0.2, camera.zoom);
+    for (let i = config.layers.length - 1; i >= 0; i--) {
+      const layer = config.layers[i];
+      if (!layer.visible || layer.locked) continue;
+      const slotPt = worldToSlot(worldPt, layer.slotId);
+      if (hitTestLayer(layer, slotPt, strokeTol)) {
+        dispatch({ type: 'SELECT_SLOT', slotId: layer.slotId });
+        dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+        if (activeTool === 'select') {
+          dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+          dragRef.current = {
+            kind: 'move-layer',
+            layerId: layer.id,
+            slotId: layer.slotId,
+            startSlotPt: slotPt,
+            origX: layer.transform.x,
+            origY: layer.transform.y,
+          };
+        }
+        return;
+      }
+    }
+
+    // Otherwise hit-test tile slot background
+    for (const inst of tiling.instances) {
+      const slot = slotMap.get(inst.slotId);
+      if (!slot) continue;
+      const inv = matInvert(inst.transform);
+      if (!inv) continue;
+      if (pointInPolygon(applyMat(inv, worldPt), slot.polygon)) {
+        dispatch({ type: 'SELECT_SLOT', slotId: slot.id });
+        dispatch({ type: 'SELECT_LAYER', layerId: null });
+        return;
+      }
+    }
+    dispatch({ type: 'SELECT_LAYER', layerId: null });
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const worldPt = screenToWorld(e.clientX, e.clientY);
+    setCursorWorld(worldPt);
+    const drag = dragRef.current;
+
+    if (drag.kind === 'pan') {
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      dispatch({
+        type: 'SET_CAMERA',
+        camera: { ...camera, x: drag.camX + dx, y: drag.camY + dy },
+      });
+      return;
+    }
+
+    if (drag.kind === 'move-layer') {
+      const layer = config.layers.find((l) => l.id === drag.layerId);
+      if (!layer) return;
+      const slotPt = worldToSlot(worldPt, drag.slotId);
+      let dx = slotPt.x - drag.startSlotPt.x;
+      let dy = slotPt.y - drag.startSlotPt.y;
+      if (e.shiftKey) {
+        if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+        else dx = 0;
+      }
+      const candidate = { x: drag.origX + dx, y: drag.origY + dy };
+      const snapped = snapSlotPoint(
+        candidate,
+        slotMap.get(drag.slotId),
+        camera.zoom,
+        view.snapEnabled
+      );
+      setSnapWorldPt(snapped.snapped ? slotToWorld(snapped.point, drag.slotId) : null);
+
+      dispatch({
+        type: 'UPDATE_LAYER_TRANSIENT',
+        layerId: layer.id,
+        patch: {
+          transform: { ...layer.transform, x: snapped.point.x, y: snapped.point.y },
+        },
+      });
+      return;
+    }
+
+    if (drag.kind === 'rotate-layer') {
+      const layer = config.layers.find((l) => l.id === drag.layerId);
+      if (!layer) return;
+      const currentAng = Math.atan2(
+        worldPt.y - drag.centerWorld.y,
+        worldPt.x - drag.centerWorld.x
+      );
+      let nextRot = drag.origRot + (currentAng - drag.startAngle);
+      if (e.shiftKey) {
+        const step = (15 * Math.PI) / 180;
+        nextRot = Math.round(nextRot / step) * step;
+      }
+      dispatch({
+        type: 'UPDATE_LAYER_TRANSIENT',
+        layerId: layer.id,
+        patch: { transform: { ...layer.transform, rotation: nextRot } },
+      });
+      return;
+    }
+
+    if (drag.kind === 'scale-layer') {
+      const layer = config.layers.find((l) => l.id === drag.layerId);
+      if (!layer) return;
+      const slotPt = worldToSlot(worldPt, drag.slotId);
+      const rel = { x: slotPt.x - drag.origX, y: slotPt.y - drag.origY };
+      const unrot = applyMat(matRotate(-layer.transform.rotation), rel);
+
+      const halfW = Math.max(4, (drag.bounds.maxX - drag.bounds.minX) * 0.5);
+      const halfH = Math.max(4, (drag.bounds.maxY - drag.bounds.minY) * 0.5);
+
+      let nextSX = drag.origScaleX;
+      let nextSY = drag.origScaleY;
+      if (drag.handle.includes('e') || drag.handle.includes('w')) {
+        const sign = drag.origScaleX < 0 ? -1 : 1;
+        nextSX = sign * Math.max(0.08, Math.abs(unrot.x) / halfW);
+      }
+      if (drag.handle.includes('n') || drag.handle.includes('s')) {
+        const sign = drag.origScaleY < 0 ? -1 : 1;
+        nextSY = sign * Math.max(0.08, Math.abs(unrot.y) / halfH);
+      }
+      if (e.shiftKey && drag.handle.length === 2) {
+        const ratio = Math.max(
+          Math.abs(nextSX / (drag.origScaleX || 1)),
+          Math.abs(nextSY / (drag.origScaleY || 1))
+        );
+        nextSX = drag.origScaleX * ratio;
+        nextSY = drag.origScaleY * ratio;
+      }
+
+      dispatch({
+        type: 'UPDATE_LAYER_TRANSIENT',
+        layerId: layer.id,
+        patch: {
+          transform: { ...layer.transform, scaleX: nextSX, scaleY: nextSY },
+        },
+      });
+      return;
+    }
+
+    if (drag.kind === 'draw-primitive') {
+      const slot = slotMap.get(drag.slotId);
+      const rawPt = worldToSlot(worldPt, drag.slotId);
+      const snapped = snapSlotPoint(rawPt, slot, camera.zoom, view.snapEnabled);
+      setSnapWorldPt(snapped.snapped ? slotToWorld(snapped.point, drag.slotId) : null);
+
+      const endPt = snapped.point;
+      let dx = endPt.x - drag.startSlotPt.x;
+      let dy = endPt.y - drag.startSlotPt.y;
+      if (e.shiftKey) {
+        const m = Math.max(Math.abs(dx), Math.abs(dy));
+        dx = dx >= 0 ? m : -m;
+        dy = dy >= 0 ? m : -m;
+      }
+
+      const cx = e.altKey ? drag.startSlotPt.x : drag.startSlotPt.x + dx * 0.5;
+      const cy = e.altKey ? drag.startSlotPt.y : drag.startSlotPt.y + dy * 0.5;
+      const width = e.altKey ? Math.abs(dx) * 2 : Math.abs(dx);
+      const height = e.altKey ? Math.abs(dy) * 2 : Math.abs(dy);
+      const lineLen = Math.hypot(dx, dy);
+      const lineRot = Math.atan2(dy, dx);
+
+      const primarySwatch = config.swatches[0];
+      const draft: PrimitiveLayer = {
+        id: 'draft-prim',
+        slotId: drag.slotId,
+        name: PRIMITIVE_NAMES[drag.primitive],
+        visible: true,
+        locked: false,
+        opacity: 1,
+        transform: {
+          x: drag.primitive === 'line' ? drag.startSlotPt.x + dx * 0.5 : cx,
+          y: drag.primitive === 'line' ? drag.startSlotPt.y + dy * 0.5 : cy,
+          scaleX: 1,
+          scaleY: 1,
+          rotation: drag.primitive === 'line' ? lineRot : 0,
+        },
+        fillEnabled: drag.primitive !== 'line',
+        fillColor: primarySwatch?.hex ?? '#38bdf8',
+        fillSwatchId: primarySwatch?.id ?? null,
+        strokeEnabled: true,
+        strokeColor: '#f8fafc',
+        strokeSwatchId: null,
+        strokeWidth: drag.primitive === 'line' ? 3 : 2,
+        kind: 'primitive',
+        primitive: drag.primitive,
+        width: drag.primitive === 'line' ? Math.max(4, lineLen) : Math.max(4, width),
+        height: drag.primitive === 'line' ? 4 : Math.max(4, height),
+        sides: drag.primitive === 'star' ? 5 : 6,
+        innerRadiusRatio: 0.45,
+      };
+      setDraftLayer(draft);
+      return;
+    }
+
+    if (drag.kind === 'draw-freehand') {
+      const slotPt = worldToSlot(worldPt, drag.slotId);
+      const last = drag.points[drag.points.length - 1];
+      if (!last || vecDist(last, slotPt) >= 3 / Math.max(0.3, camera.zoom)) {
+        drag.points.push(slotPt);
+        setFreehandDraft((prev) =>
+          prev ? { ...prev, points: [...drag.points] } : null
+        );
+      }
+      return;
+    }
+
+    if (drag.kind === 'pen-handle' && penDraft) {
+      const slotPt = worldToSlot(worldPt, drag.slotId);
+      setPenDraft((prev) => {
+        if (!prev || prev.anchors.length === 0) return prev;
+        const idx = prev.anchors.length - 1;
+        const last = prev.anchors[idx];
+        const outH = { x: slotPt.x - last.pos.x, y: slotPt.y - last.pos.y };
+        const nextAnchors = prev.anchors.map((a, i) =>
+          i === idx
+            ? { ...a, outHandle: outH, inHandle: { x: -outH.x, y: -outH.y }, symmetric: true }
+            : a
+        );
+        return { ...prev, anchors: nextAnchors, cursorSlotPt: slotPt };
+      });
+      return;
+    }
+
+    if (drag.kind === 'drag-anchor' && selectedLayer?.kind === 'path') {
+      const primary = primaryBySlot.get(drag.slotId);
+      if (!primary) return;
+      const slotPt = worldToSlot(worldPt, drag.slotId);
+      const snapped = snapSlotPoint(
+        slotPt,
+        slotMap.get(drag.slotId),
+        camera.zoom,
+        view.snapEnabled
+      );
+      setSnapWorldPt(snapped.snapped ? slotToWorld(snapped.point, drag.slotId) : null);
+
+      const invLayer = matInvert(getLayerTransformMatrix(selectedLayer.transform));
+      if (!invLayer) return;
+      const localPos = applyMat(invLayer, snapped.point);
+      const nextAnchors = selectedLayer.anchors.map((a, i) =>
+        i === drag.anchorIndex ? { ...a, pos: localPos } : a
+      );
+      dispatch({
+        type: 'UPDATE_LAYER_TRANSIENT',
+        layerId: selectedLayer.id,
+        patch: { anchors: nextAnchors },
+      });
+      return;
+    }
+
+    if (drag.kind === 'drag-handle' && selectedLayer?.kind === 'path') {
+      const invLayer = matInvert(getLayerTransformMatrix(selectedLayer.transform));
+      if (!invLayer) return;
+      const slotPt = worldToSlot(worldPt, drag.slotId);
+      const localPt = applyMat(invLayer, slotPt);
+      const nextAnchors = selectedLayer.anchors.map((a, i) => {
+        if (i !== drag.anchorIndex) return a;
+        const delta = { x: localPt.x - a.pos.x, y: localPt.y - a.pos.y };
+        const keepSym = a.symmetric && !e.altKey;
+        if (drag.which === 'out') {
+          return {
+            ...a,
+            symmetric: keepSym,
+            outHandle: delta,
+            inHandle: keepSym ? { x: -delta.x, y: -delta.y } : a.inHandle,
+          };
+        }
+        return {
+          ...a,
+          symmetric: keepSym,
+          inHandle: delta,
+          outHandle: keepSym ? { x: -delta.x, y: -delta.y } : a.outHandle,
+        };
+      });
+      dispatch({
+        type: 'UPDATE_LAYER_TRANSIENT',
+        layerId: selectedLayer.id,
+        patch: { anchors: nextAnchors },
+      });
+      return;
+    }
+
+    // Hover feedback for Pen rubber-band and snap indicator
+    if (activeTool === 'pen' && penDraft) {
+      const slot = slotMap.get(penDraft.slotId);
+      const rawSlotPt = worldToSlot(worldPt, penDraft.slotId);
+      const snapped = snapSlotPoint(rawSlotPt, slot, camera.zoom, view.snapEnabled);
+      const firstWorld = slotToWorld(penDraft.anchors[0].pos, penDraft.slotId);
+      const hoverClose =
+        penDraft.anchors.length >= 2 &&
+        vecDist(worldPt, firstWorld) <= 10 / Math.max(0.2, camera.zoom);
+      setSnapWorldPt(snapped.snapped ? slotToWorld(snapped.point, penDraft.slotId) : null);
+      setPenDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              cursorSlotPt: snapped.point,
+              hoverClosingAnchor: hoverClose,
+            }
+          : null
+      );
+    } else if (isPrimitiveTool(activeTool)) {
+      const slot = slotMap.get(selectedSlotId);
+      const rawSlotPt = worldToSlot(worldPt, selectedSlotId);
+      const snapped = snapSlotPoint(rawSlotPt, slot, camera.zoom, view.snapEnabled);
+      setSnapWorldPt(snapped.snapped ? slotToWorld(snapped.point, selectedSlotId) : null);
+    } else {
+      if (snapWorldPt) setSnapWorldPt(null);
+    }
+  };
+
+  const handleMouseUp = () => {
+    const drag = dragRef.current;
+    dragRef.current = { kind: 'none' };
+    setSnapWorldPt(null);
+
+    if (drag.kind === 'draw-primitive') {
+      const primarySwatch = config.swatches[0];
+      if (draftLayer && draftLayer.kind === 'primitive' && draftLayer.width >= 8) {
+        const committed: PrimitiveLayer = {
+          ...draftLayer,
+          id: createLayerId('prim'),
+          name: `${PRIMITIVE_NAMES[drag.primitive]} ${config.layers.length + 1}`,
+        };
+        dispatch({ type: 'ADD_LAYER', layer: committed });
+      } else {
+        // Click without dragging creates a convenient default-sized primitive
+        const sizeDef = Math.max(28, config.tileSize * 0.34);
+        const committed: PrimitiveLayer = {
+          id: createLayerId('prim'),
+          slotId: drag.slotId,
+          name: `${PRIMITIVE_NAMES[drag.primitive]} ${config.layers.length + 1}`,
+          visible: true,
+          locked: false,
+          opacity: 1,
+          transform: {
+            x: drag.startSlotPt.x,
+            y: drag.startSlotPt.y,
+            scaleX: 1,
+            scaleY: 1,
+            rotation: 0,
+          },
+          fillEnabled: drag.primitive !== 'line',
+          fillColor: primarySwatch?.hex ?? '#38bdf8',
+          fillSwatchId: primarySwatch?.id ?? null,
+          strokeEnabled: true,
+          strokeColor: '#f8fafc',
+          strokeSwatchId: null,
+          strokeWidth: drag.primitive === 'line' ? 3 : 2,
+          kind: 'primitive',
+          primitive: drag.primitive,
+          width: sizeDef,
+          height: drag.primitive === 'line' ? 4 : sizeDef,
+          sides: drag.primitive === 'star' ? 5 : 6,
+          innerRadiusRatio: 0.45,
+        };
+        dispatch({ type: 'ADD_LAYER', layer: committed });
+      }
+      setDraftLayer(null);
+      return;
+    }
+
+    if (drag.kind === 'draw-freehand') {
+      setFreehandDraft(null);
+      if (drag.points.length >= 2) {
+        const eps = freehandSmoothness / Math.max(0.4, camera.zoom);
+        const fitted = fitFreehandToBezier(drag.points, eps);
+        if (fitted.anchors.length >= 2) {
+          const primarySwatch = config.swatches[0];
+          const pathLayer: PathLayer = {
+            id: createLayerId('free'),
+            slotId: drag.slotId,
+            name: `Traço Livre ${config.layers.length + 1}`,
+            visible: true,
+            locked: false,
+            opacity: 1,
+            transform: {
+              x: fitted.center.x,
+              y: fitted.center.y,
+              scaleX: 1,
+              scaleY: 1,
+              rotation: 0,
+            },
+            fillEnabled: fitted.closed,
+            fillColor: primarySwatch?.hex ?? '#38bdf8',
+            fillSwatchId: primarySwatch?.id ?? null,
+            strokeEnabled: true,
+            strokeColor: '#f8fafc',
+            strokeSwatchId: null,
+            strokeWidth: 2.5,
+            kind: 'path',
+            anchors: fitted.anchors,
+            closed: fitted.closed,
+          };
+          dispatch({ type: 'ADD_LAYER', layer: pathLayer });
+        }
+      }
+      return;
+    }
+
+    if (drag.kind === 'scale-layer' && selectedLayer) {
+      // Ensure non-degenerate scaling on commit
+      if (
+        Math.abs(selectedLayer.transform.scaleX) < 0.05 ||
+        Math.abs(selectedLayer.transform.scaleY) < 0.05
+      ) {
+        dispatch({
+          type: 'UPDATE_LAYER_TRANSIENT',
+          layerId: selectedLayer.id,
+          patch: {
+            transform: {
+              ...selectedLayer.transform,
+              scaleX: Math.max(0.08, selectedLayer.transform.scaleX),
+              scaleY: Math.max(0.08, selectedLayer.transform.scaleY),
+            },
+          },
+        });
       }
     }
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    setCursorWorld(screenToWorld(e.clientX, e.clientY));
-    if (!dragRef.current.active) return;
+  const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (activeTool === 'pen' && penDraft) {
+      commitPenPath(false);
+      return;
+    }
 
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
-    dispatch({
-      type: 'SET_CAMERA',
-      camera: {
-        ...camera,
-        x: dragRef.current.camX + dx,
-        y: dragRef.current.camY + dy,
-      },
-    });
-  };
+    const worldPt = screenToWorld(e.clientX, e.clientY);
 
-  const endDrag = () => {
-    dragRef.current.active = false;
+    // Double-click anchor in Node Edit toggles smooth vs sharp corner
+    if (activeTool === 'node' && selectedLayer?.kind === 'path') {
+      const primary = primaryBySlot.get(selectedLayer.slotId);
+      if (primary) {
+        const slotToWorldMat = matMultiply(
+          primary.transform,
+          getLayerTransformMatrix(selectedLayer.transform)
+        );
+        const tol = 9 / Math.max(0.2, camera.zoom);
+        for (let i = 0; i < selectedLayer.anchors.length; i++) {
+          const a = selectedLayer.anchors[i];
+          if (vecDist(worldPt, applyMat(slotToWorldMat, a.pos)) <= tol) {
+            const isCurrentlySharp =
+              Math.hypot(a.inHandle.x, a.inHandle.y) < 1 &&
+              Math.hypot(a.outHandle.x, a.outHandle.y) < 1;
+            const nextAnchors = selectedLayer.anchors.map((pt, idx) => {
+              if (idx !== i) return pt;
+              if (isCurrentlySharp) {
+                return {
+                  ...pt,
+                  inHandle: { x: -18, y: 0 },
+                  outHandle: { x: 18, y: 0 },
+                  symmetric: true,
+                };
+              }
+              return {
+                ...pt,
+                inHandle: { x: 0, y: 0 },
+                outHandle: { x: 0, y: 0 },
+                symmetric: false,
+              };
+            });
+            dispatch({
+              type: 'UPDATE_LAYER',
+              layerId: selectedLayer.id,
+              patch: { anchors: nextAnchors },
+            });
+            return;
+          }
+        }
+      }
+    }
+
+    // Double-click a PathLayer in Select tool enters Node Edit mode
+    if (activeTool === 'select' && selectedLayer?.kind === 'path') {
+      dispatch({ type: 'SET_TOOL', tool: 'node' });
+    }
   };
 
   const activeSlot = tiling.slots.find((s) => s.id === selectedSlotId) ?? tiling.slots[0];
   const cursorStyle =
     activeTool === 'pan' || spacePressed
-      ? dragRef.current.active
+      ? dragRef.current.kind === 'pan'
         ? 'grabbing'
         : 'grab'
+      : activeTool === 'select'
+      ? 'default'
       : 'crosshair';
 
   return (
     <div ref={containerRef} className="canvas-stage">
+      {/* Contextual Floating Tool Bar for Pen & Freehand */}
+      {activeTool === 'pen' && (
+        <div className="tool-floating-bar">
+          <span>
+            <strong>Caneta Bezier:</strong> Clique para quina • Arraste para curva •
+            Clique no 1º ponto para fechar • <strong>Enter</strong> finaliza
+          </span>
+          {penDraft && penDraft.anchors.length >= 2 && (
+            <button className="btn btn-xs active" onClick={() => commitPenPath(false)}>
+              Finalizar Aberta
+            </button>
+          )}
+        </div>
+      )}
+
+      {activeTool === 'freehand' && (
+        <div className="tool-floating-bar">
+          <span>
+            <strong>Mão Livre → Bezier:</strong> Suavização
+          </span>
+          <input
+            type="range"
+            min={1}
+            max={12}
+            step={1}
+            value={freehandSmoothness}
+            onChange={(e) =>
+              dispatch({
+                type: 'SET_FREEHAND_SMOOTHNESS',
+                value: parseInt(e.target.value, 10),
+              })
+            }
+            style={{ width: 95 }}
+          />
+          <span className="mono">{freehandSmoothness}</span>
+        </div>
+      )}
+
+      {activeTool === 'node' && (
+        <div className="tool-floating-bar">
+          <span>
+            <strong>Editar Nós:</strong> Arraste pontos/alças •{' '}
+            <strong>Alt+Arrastar</strong> quebra simetria •{' '}
+            <strong>Clique na curva</strong> adiciona nó •{' '}
+            <strong>2x Clique no nó</strong> alterna quina/suave
+          </span>
+        </div>
+      )}
+
       <canvas
         ref={canvasRef}
         style={{ cursor: cursorStyle }}
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
-        onMouseUp={endDrag}
-        onMouseLeave={endDrag}
+        onMouseUp={handleMouseUp}
+        onDoubleClick={handleDoubleClick}
+        onMouseLeave={() => {
+          if (dragRef.current.kind === 'pan') dragRef.current = { kind: 'none' };
+        }}
         onContextMenu={(e) => e.preventDefault()}
       />
 
       <div className="canvas-hud">
         <span className="hud-dot" />
         <span>
-          Slot ativo: <strong>{activeSlot?.name ?? '—'}</strong>
+          Slot: <strong>{activeSlot?.name ?? '—'}</strong>
         </span>
+        {selectedLayer && (
+          <>
+            <span style={{ color: 'var(--border-strong)' }}>|</span>
+            <span>
+              Camada: <strong>{selectedLayer.name}</strong>
+            </span>
+          </>
+        )}
         <span style={{ color: 'var(--border-strong)' }}>|</span>
         <span className="mono">
           {Math.round(cursorWorld.x)}, {Math.round(cursorWorld.y)}
         </span>
         <span style={{ color: 'var(--border-strong)' }}>|</span>
-        <span>{tiling.instances.length} polígonos visíveis</span>
-        <span style={{ color: 'var(--border-strong)' }}>|</span>
-        <span>Espaço+Arrastar: Pan • Scroll: Zoom</span>
+        <span>{tiling.instances.length} tiles</span>
       </div>
     </div>
   );
