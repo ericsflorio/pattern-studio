@@ -65,3 +65,11 @@ Aplicativo web local para criação estrutural de **patterns**, simetrias, tesse
 | `\` / `K` | Split View / Teste de Valor (P&B & Silhueta) |
 | `Ctrl+S` / `Ctrl+Z` / `Ctrl+Y` | Salvar / Desfazer / Refazer |
 | `Ctrl+D` / `Ctrl+C` / `Ctrl+V` / `Del` | Duplicar / Copiar / Colar / Excluir |
+
+---
+
+## Créditos e Licença
+
+* **Autor:** Eric Schröder Flório (`ericsflorio@gmail.com`)
+* **Licença do Software:** [PolyForm Noncommercial License 1.0.0](LICENSE) — você pode usar, estudar e modificar o código-fonte livremente para fins não comerciais, desde que mantenha os créditos ao autor original.
+* **Direitos sobre suas criações:** esta licença se aplica apenas ao código-fonte e ao aplicativo **Pattern Studio**. Os patterns, imagens PNG e arquivos SVG criados por você na ferramenta pertencem **100% a você**, inclusive para uso comercial.

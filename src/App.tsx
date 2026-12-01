@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AboutModal } from './components/AboutModal.tsx';
 import { CanvasViewport } from './components/CanvasViewport.tsx';
 import { ExportModal } from './components/ExportModal.tsx';
 import { InspectorPanel } from './components/InspectorPanel.tsx';
@@ -34,6 +35,7 @@ const DEFAULT_BOUNDS: Bounds2D = {
 const StudioWorkspace: React.FC = () => {
   const { state, dispatch } = usePatternStore();
   const [viewportBounds, setViewportBounds] = useState<Bounds2D>(DEFAULT_BOUNDS);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
@@ -173,6 +175,7 @@ const StudioWorkspace: React.FC = () => {
         tilingDescription={tiling.description ?? 'Pattern Studio'}
         slotCount={tiling.slots.length}
         isPeriodic={tiling.isPeriodic}
+        onOpenAbout={() => setIsAboutOpen(true)}
         onOpenExport={() => setIsExportOpen(true)}
         onOpenLibrary={() => setIsLibraryOpen(true)}
         onOpenShortcuts={() => setIsShortcutsOpen(true)}
@@ -212,6 +215,10 @@ const StudioWorkspace: React.FC = () => {
 
       {isShortcutsOpen && (
         <ShortcutsModal onClose={() => setIsShortcutsOpen(false)} />
+      )}
+
+      {isAboutOpen && (
+        <AboutModal onClose={() => setIsAboutOpen(false)} />
       )}
 
       {toastMsg && <div className="app-toast">{toastMsg}</div>}

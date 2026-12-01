@@ -25,6 +25,7 @@ interface TopBarProps {
   tilingDescription: string;
   slotCount: number;
   isPeriodic: boolean;
+  onOpenAbout: () => void;
   onOpenExport: () => void;
   onOpenLibrary: () => void;
   onOpenShortcuts: () => void;
@@ -35,6 +36,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   tilingDescription,
   slotCount,
   isPeriodic,
+  onOpenAbout,
   onOpenExport,
   onOpenLibrary,
   onOpenShortcuts,
@@ -68,11 +70,16 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="top-bar">
       <div className="top-bar-group" style={{ minWidth: 0 }}>
-        <div className="brand-mark">
+        <button
+          type="button"
+          className="brand-mark brand-mark-btn"
+          onClick={onOpenAbout}
+          title="Sobre o Pattern Studio, Créditos e Licença"
+        >
           <Grid size={17} color="#38bdf8" />
           <span>Pattern Studio</span>
           <span className="brand-badge">v1.0</span>
-        </div>
+        </button>
 
         <button
           className="btn btn-xs"
