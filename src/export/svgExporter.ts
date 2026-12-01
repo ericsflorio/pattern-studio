@@ -200,9 +200,13 @@ ${layerXml.join('\n')}
   let viewH: number;
 
   if (options.mode === 'seamless-repeat') {
-    const probe = resolveTiling(config, { minX: -200, minY: -200, maxX: 200, maxY: 200 });
-    const basisU = probe.basisU ?? { x: config.tileSize, y: 0 };
-    const basisV = probe.basisV ?? { x: 0, y: config.tileSize };
+    const probe = resolveTiling(
+      config,
+      { minX: -200, minY: -200, maxX: 200, maxY: 200 },
+      { ignoreExtent: true }
+    );
+    const basisU = probe.repeatBasisU ?? probe.basisU ?? { x: config.tileSize, y: 0 };
+    const basisV = probe.repeatBasisV ?? probe.basisV ?? { x: 0, y: config.tileSize };
     const repeat = computeMinimalRectangularRepeat(basisU, basisV);
     const zoom = width / repeat.width;
     height = Math.max(16, Math.round(repeat.height * zoom));
@@ -218,12 +222,16 @@ ${layerXml.join('\n')}
     viewMinY = -viewH * 0.5;
   }
 
-  const tiling = resolveTiling(config, {
-    minX: viewMinX - viewW * 0.25,
-    minY: viewMinY - viewH * 0.25,
-    maxX: viewMinX + viewW * 1.25,
-    maxY: viewMinY + viewH * 1.25,
-  });
+  const tiling = resolveTiling(
+    config,
+    {
+      minX: viewMinX - viewW * 0.25,
+      minY: viewMinY - viewH * 0.25,
+      maxX: viewMinX + viewW * 1.25,
+      maxY: viewMinY + viewH * 1.25,
+    },
+    { ignoreExtent: true }
+  );
 
   const slotMap = new Map(tiling.slots.map((s) => [s.id, s]));
   const paletteLen = Math.max(
@@ -270,8 +278,11 @@ ${layerXml.join('\n')}
       }
 
       const symItems: string[] = [];
+      const baseContentMat = inst.contentTransform
+        ? matMultiply(inst.transform, inst.contentTransform)
+        : inst.transform;
       for (const sym of intra) {
-        const composed = matMultiply(inst.transform, sym);
+        const composed = matMultiply(baseContentMat, sym);
         const shapes = slotLayers
           .map((l) => layerToSvgElement(l, config.swatches))
           .join('\n      ');
@@ -279,17 +290,18 @@ ${layerXml.join('\n')}
       }
 
       if (clipAttr) {
+        const innerSymXml = intra
+          .map((sym) => {
+            const innerMat = inst.contentTransform
+              ? matMultiply(inst.contentTransform, sym)
+              : sym;
+            return `      <g transform="${matToSvgAttr(innerMat)}">\n        ${slotLayers
+              .map((l) => layerToSvgElement(l, config.swatches))
+              .join('\n        ')}\n      </g>`;
+          })
+          .join('\n');
         layerGroups.push(
-          `    <g transform="${matToSvgAttr(inst.transform)}"${clipAttr}>\n` +
-            intra
-              .map(
-                (sym) =>
-                  `      <g transform="${matToSvgAttr(sym)}">\n        ${slotLayers
-                    .map((l) => layerToSvgElement(l, config.swatches))
-                    .join('\n        ')}\n      </g>`
-              )
-              .join('\n') +
-            `\n    </g>`
+          `    <g transform="${matToSvgAttr(inst.transform)}"${clipAttr}>\n${innerSymXml}\n    </g>`
         );
       } else {
         layerGroups.push(symItems.join('\n'));

@@ -20,7 +20,12 @@ import { BASE_GRID_META } from '../engine/gridEngine.ts';
 import { MULTI_POLYGON_META, type MultiPolygonGroup } from '../engine/multiTileEngine.ts';
 import { WALLPAPER_GROUPS_META } from '../engine/symmetryEngine.ts';
 import { usePatternStore } from '../store/usePatternStore.ts';
-import type { BaseGridType, DemoMotifStyle, TileSlot } from '../types/pattern.ts';
+import type {
+  BaseGridType,
+  DemoMotifStyle,
+  TileRotationRuleMode,
+  TileSlot,
+} from '../types/pattern.ts';
 import { LayersAndColorsPanel } from './LayersAndColorsPanel.tsx';
 
 interface InspectorPanelProps {
@@ -238,96 +243,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     ))}
                   </div>
                 </div>
-
-                <div className="section-block">
-                  <div className="section-title">
-                    <span>Matriz de Rotação por Tile</span>
-                    <button
-                      className={`btn btn-xs ${config.tileMatrix.enabled ? 'active' : ''}`}
-                      onClick={() =>
-                        dispatch({
-                          type: 'TOGGLE_MATRIX_ENABLED',
-                          enabled: !config.tileMatrix.enabled,
-                        })
-                      }
-                    >
-                      {config.tileMatrix.enabled ? 'Ativa' : 'Desativada'}
-                    </button>
-                  </div>
-
-                  {config.tileMatrix.enabled && (
-                    <>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button
-                          className={`btn btn-xs ${config.tileMatrix.size === 2 ? 'active' : ''}`}
-                          onClick={() => dispatch({ type: 'SET_MATRIX_SIZE', size: 2 })}
-                        >
-                          Bloco 2x2
-                        </button>
-                        <button
-                          className={`btn btn-xs ${config.tileMatrix.size === 3 ? 'active' : ''}`}
-                          onClick={() => dispatch({ type: 'SET_MATRIX_SIZE', size: 3 })}
-                        >
-                          Bloco 3x3
-                        </button>
-                      </div>
-
-                      <div
-                        className="matrix-grid"
-                        style={{
-                          gridTemplateColumns: `repeat(${config.tileMatrix.size}, 1fr)`,
-                        }}
-                      >
-                        {config.tileMatrix.cells.map((cell, idx) => (
-                          <div key={idx} className="matrix-cell">
-                            <button
-                              className="btn btn-xs"
-                              style={{ width: '100%' }}
-                              onClick={() =>
-                                dispatch({
-                                  type: 'CYCLE_MATRIX_CELL_ROTATION',
-                                  index: idx,
-                                })
-                              }
-                              title="Girar este tile da matriz"
-                            >
-                              <RotateCw size={11} />
-                              <span className="mono">{cell.rotationSteps}x</span>
-                            </button>
-                            <div style={{ display: 'flex', gap: 4 }}>
-                              <button
-                                className={`btn btn-xs ${cell.flipX ? 'active' : ''}`}
-                                onClick={() =>
-                                  dispatch({
-                                    type: 'TOGGLE_MATRIX_CELL_FLIP',
-                                    index: idx,
-                                    axis: 'x',
-                                  })
-                                }
-                                title="Espelhar horizontalmente"
-                              >
-                                <FlipHorizontal size={11} />
-                              </button>
-                              <button
-                                className={`btn btn-xs ${cell.flipY ? 'active' : ''}`}
-                                onClick={() =>
-                                  dispatch({
-                                    type: 'TOGGLE_MATRIX_CELL_FLIP',
-                                    index: idx,
-                                    axis: 'y',
-                                  })
-                                }
-                                title="Espelhar verticalmente"
-                              >
-                                <FlipVertical size={11} />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
               </>
             )}
           </>
@@ -525,6 +440,344 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </>
         )}
 
+        {/* OPTION C: INTERNAL TILE ROTATION (Base Grids & Multi-Polygons) */}
+        {((activeTab === 'grids' && !config.useWallpaperPreset) ||
+          activeTab === 'multi') &&
+          (() => {
+            const rotatableSlots = slots.filter((s) => (s.rotationalSymmetry ?? 1) > 1);
+            const activeRotSlot =
+              config.tileRotation.targetSlotId !== 'all'
+                ? rotatableSlots.find((s) => s.id === config.tileRotation.targetSlotId)
+                : rotatableSlots[0];
+            const primaryOrder = activeRotSlot?.rotationalSymmetry ?? rotatableSlots[0]?.rotationalSymmetry ?? 4;
+            const stepDeg = Math.round(360 / Math.max(1, primaryOrder));
+            const anyAxisSym = rotatableSlots.some(
+              (s) => s.mirrorSymmetry?.x || s.mirrorSymmetry?.y
+            );
+            const overrideCount = Object.keys(config.tileRotation.overrides).length;
+            const ruleOptions: Array<{ id: TileRotationRuleMode; label: string }> = [
+              { id: 'none', label: 'Nenhuma' },
+              { id: 'checker', label: 'Xadrez' },
+              { id: 'sequence', label: 'Sequência' },
+              { id: 'matrix', label: 'Matriz' },
+              { id: 'random-seed', label: 'Aleatório' },
+            ];
+
+            return (
+              <div className="section-block">
+                <div className="section-title">
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <RotateCw size={12} /> Rotação Interna de Tiles
+                  </span>
+                  <button
+                    className={`btn btn-xs ${state.activeTool === 'tile-rotate' ? 'active' : ''}`}
+                    disabled={rotatableSlots.length === 0}
+                    onClick={() => dispatch({ type: 'SET_TOOL', tool: 'tile-rotate' })}
+                    title="Ativar ferramenta Girar Tile Individualmente (W)"
+                  >
+                    <RotateCw size={11} />
+                    <span>Girar (W)</span>
+                  </button>
+                </div>
+
+                {rotatableSlots.length === 0 ? (
+                  <div className="notice-box" style={{ fontSize: 10.5 }}>
+                    As bordas deste padrão não possuem simetria rotacional — girar o
+                    tile quebraria o encaixe nas junções.
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.35 }}>
+                      {rotatableSlots
+                        .map(
+                          (s) =>
+                            `${s.name}: passos de ${Math.round(360 / (s.rotationalSymmetry ?? 1))}°`
+                        )
+                        .join(' • ')}
+                    </div>
+
+                    {rotatableSlots.length >= 2 && (
+                      <div className="control-row">
+                        <div className="control-header">
+                          <span>Aplicar Regra em</span>
+                        </div>
+                        <select
+                          className="select-input"
+                          value={config.tileRotation.targetSlotId}
+                          onChange={(e) =>
+                            dispatch({
+                              type: 'UPDATE_TILE_ROTATION',
+                              patch: { targetSlotId: e.target.value },
+                            })
+                          }
+                        >
+                          <option value="all">Todos os polígonos simétricos</option>
+                          {rotatableSlots.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name} ({Math.round(360 / (s.rotationalSymmetry ?? 1))}°)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      {ruleOptions.map((opt) => (
+                        <button
+                          key={opt.id}
+                          className={`btn btn-xs ${
+                            config.tileRotation.rule === opt.id ? 'active' : ''
+                          }`}
+                          onClick={() =>
+                            dispatch({
+                              type: 'UPDATE_TILE_ROTATION',
+                              patch: { rule: opt.id },
+                            })
+                          }
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {config.tileRotation.rule === 'checker' && (
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                          Alternar por:
+                        </span>
+                        <button
+                          className={`btn btn-xs ${
+                            config.tileRotation.checkerStep === 1 ? 'active' : ''
+                          }`}
+                          onClick={() =>
+                            dispatch({
+                              type: 'UPDATE_TILE_ROTATION',
+                              patch: { checkerStep: 1 },
+                            })
+                          }
+                        >
+                          +{stepDeg}° (1 passo)
+                        </button>
+                        {primaryOrder >= 4 && primaryOrder % 2 === 0 && (
+                          <button
+                            className={`btn btn-xs ${
+                              config.tileRotation.checkerStep === primaryOrder / 2
+                                ? 'active'
+                                : ''
+                            }`}
+                            onClick={() =>
+                              dispatch({
+                                type: 'UPDATE_TILE_ROTATION',
+                                patch: { checkerStep: primaryOrder / 2 },
+                              })
+                            }
+                          >
+                            180° (Meia-volta)
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {config.tileRotation.rule === 'sequence' && (
+                      <div className="preset-grid">
+                        <div className="control-row">
+                          <div className="control-header">
+                            <span>Passo X</span>
+                            <span className="mono">{config.tileRotation.stepX}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-3}
+                            max={3}
+                            step={1}
+                            value={config.tileRotation.stepX}
+                            onChange={(e) =>
+                              dispatch({
+                                type: 'UPDATE_TILE_ROTATION',
+                                patch: { stepX: parseInt(e.target.value, 10) },
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="control-row">
+                          <div className="control-header">
+                            <span>Passo Y</span>
+                            <span className="mono">{config.tileRotation.stepY}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-3}
+                            max={3}
+                            step={1}
+                            value={config.tileRotation.stepY}
+                            onChange={(e) =>
+                              dispatch({
+                                type: 'UPDATE_TILE_ROTATION',
+                                patch: { stepY: parseInt(e.target.value, 10) },
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {config.tileRotation.rule === 'matrix' && (
+                      <>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            className={`btn btn-xs ${config.tileMatrix.size === 2 ? 'active' : ''}`}
+                            onClick={() => dispatch({ type: 'SET_MATRIX_SIZE', size: 2 })}
+                          >
+                            Bloco 2x2
+                          </button>
+                          <button
+                            className={`btn btn-xs ${config.tileMatrix.size === 3 ? 'active' : ''}`}
+                            onClick={() => dispatch({ type: 'SET_MATRIX_SIZE', size: 3 })}
+                          >
+                            Bloco 3x3
+                          </button>
+                        </div>
+
+                        <div
+                          className="matrix-grid"
+                          style={{
+                            gridTemplateColumns: `repeat(${config.tileMatrix.size}, 1fr)`,
+                          }}
+                        >
+                          {config.tileMatrix.cells.map((cell, idx) => {
+                            const effStep =
+                              ((cell.rotationSteps % primaryOrder) + primaryOrder) %
+                              primaryOrder;
+                            const deg = Math.round((effStep * 360) / primaryOrder);
+                            return (
+                              <div key={idx} className="matrix-cell">
+                                <button
+                                  className="btn btn-xs"
+                                  style={{ width: '100%' }}
+                                  onClick={() =>
+                                    dispatch({
+                                      type: 'CYCLE_MATRIX_CELL_ROTATION',
+                                      index: idx,
+                                      order: primaryOrder,
+                                    })
+                                  }
+                                  title={`Girar +${stepDeg}°`}
+                                >
+                                  <RotateCw size={11} />
+                                  <span className="mono">{deg}°</span>
+                                </button>
+                                {anyAxisSym && (
+                                  <div style={{ display: 'flex', gap: 4 }}>
+                                    <button
+                                      className={`btn btn-xs ${cell.flipX ? 'active' : ''}`}
+                                      onClick={() =>
+                                        dispatch({
+                                          type: 'TOGGLE_MATRIX_CELL_FLIP',
+                                          index: idx,
+                                          axis: 'x',
+                                        })
+                                      }
+                                      title="Espelhar horizontalmente"
+                                    >
+                                      <FlipHorizontal size={11} />
+                                    </button>
+                                    <button
+                                      className={`btn btn-xs ${cell.flipY ? 'active' : ''}`}
+                                      onClick={() =>
+                                        dispatch({
+                                          type: 'TOGGLE_MATRIX_CELL_FLIP',
+                                          index: idx,
+                                          axis: 'y',
+                                        })
+                                      }
+                                      title="Espelhar verticalmente"
+                                    >
+                                      <FlipVertical size={11} />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+
+                    {config.tileRotation.rule === 'random-seed' && (
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                          Seed:
+                        </span>
+                        <input
+                          type="number"
+                          className="text-input mono"
+                          style={{ width: 76, padding: '3px 6px' }}
+                          value={config.tileRotation.seed}
+                          onChange={(e) =>
+                            dispatch({
+                              type: 'UPDATE_TILE_ROTATION',
+                              patch: { seed: parseInt(e.target.value, 10) || 1 },
+                            })
+                          }
+                        />
+                        <button
+                          className="btn btn-xs"
+                          onClick={() =>
+                            dispatch({
+                              type: 'UPDATE_TILE_ROTATION',
+                              patch: { seed: Math.floor(Math.random() * 9999) + 1 },
+                            })
+                          }
+                          title="Sortear nova seed estilo Truchet"
+                        >
+                          <Dices size={11} />
+                          <span>Sortear</span>
+                        </button>
+                        {anyAxisSym && (
+                          <button
+                            className={`btn btn-xs ${
+                              config.tileRotation.allowRandomFlip ? 'active' : ''
+                            }`}
+                            onClick={() =>
+                              dispatch({
+                                type: 'UPDATE_TILE_ROTATION',
+                                patch: { allowRandomFlip: !config.tileRotation.allowRandomFlip },
+                              })
+                            }
+                            title="Permitir espelhamento aleatório além de rotações"
+                          >
+                            Espelhar
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {overrideCount > 0 && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginTop: 2,
+                        }}
+                      >
+                        <span style={{ fontSize: 10.5, color: '#fbbf24' }}>
+                          {overrideCount} clique(s) individuais ativos
+                        </span>
+                        <button
+                          className="btn btn-xs"
+                          onClick={() => dispatch({ type: 'CLEAR_ALL_TILE_OVERRIDES' })}
+                        >
+                          Limpar Cliques
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })()}
+
         {/* GEOMETRIC PARAMETERS (when not on Draw tab) */}
         {activeTab !== 'draw' && (
           <div className="section-block">
@@ -657,6 +910,37 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 />
               </div>
             )}
+
+            <div className="control-row" style={{ marginTop: 4 }}>
+              <div className="control-header">
+                <span>Alcance da Grade (Desempenho)</span>
+                <span className="mono">
+                  {config.patternExtent === 0 ? 'Infinito' : `±${config.patternExtent}`}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 5 }}>
+                {[
+                  { label: 'Compacto (±5)', val: 5 },
+                  { label: 'Padrão (±10)', val: 10 },
+                  { label: 'Amplo (±16)', val: 16 },
+                  { label: 'Infinito', val: 0 },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    className={`btn btn-xs ${
+                      config.patternExtent === opt.val ? 'active' : ''
+                    }`}
+                    style={{ flex: 1 }}
+                    onClick={() =>
+                      dispatch({ type: 'SET_PATTERN_EXTENT', extent: opt.val })
+                    }
+                    title="Limita quantos tiles são desenhados ao redor do centro (evita lentidão no zoom out; a exportação sempre preenche tudo)"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 

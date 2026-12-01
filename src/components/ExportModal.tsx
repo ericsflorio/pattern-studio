@@ -66,9 +66,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
 
   const repeatInfo = useMemo(() => {
-    const probe = resolveTiling(config, { minX: -200, minY: -200, maxX: 200, maxY: 200 });
-    const basisU = probe.basisU ?? { x: config.tileSize, y: 0 };
-    const basisV = probe.basisV ?? { x: 0, y: config.tileSize };
+    const probe = resolveTiling(
+      config,
+      { minX: -200, minY: -200, maxX: 200, maxY: 200 },
+      { ignoreExtent: true }
+    );
+    const basisU = probe.repeatBasisU ?? probe.basisU ?? { x: config.tileSize, y: 0 };
+    const basisV = probe.repeatBasisV ?? probe.basisV ?? { x: 0, y: config.tileSize };
     const r = computeMinimalRectangularRepeat(basisU, basisV);
     const ratio = r.height / Math.max(1, r.width);
     return {

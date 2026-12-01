@@ -649,6 +649,7 @@ function resolvePenrose(
       maxY: viewportBounds.maxY + edgeLen * 2,
     };
 
+    let pairIdx = 0;
     for (const tri of tris) {
       const key = `${tri.kind}:${edgeMidpointKey(tri.B, tri.C)}`;
       const partner = map.get(key);
@@ -657,6 +658,7 @@ function resolvePenrose(
         continue;
       }
       map.delete(key);
+      const stableIdx = pairIdx++;
 
       // Form rhombus [A1, B, A2, C]
       const quad = [partner.A, partner.B, tri.A, partner.C];
@@ -691,7 +693,7 @@ function resolvePenrose(
         transform,
         isPrimary: false,
         colorIndex: isThick ? 0 : 1,
-        cellCoords: { i: idx, j: 0, subIndex: 0 },
+        cellCoords: { i: stableIdx, j: 0, subIndex: 0 },
       });
     }
 
@@ -775,6 +777,7 @@ function resolvePenrose(
     maxY: viewportBounds.maxY + L * 2,
   };
 
+  let pairIdx = 0;
   for (const tri of tris) {
     const key = `${tri.kind}:${edgeMidpointKey(tri.A, tri.C)}`;
     const partner = map.get(key);
@@ -783,6 +786,7 @@ function resolvePenrose(
       continue;
     }
     map.delete(key);
+    const stableIdx = pairIdx++;
 
     const quad = [tri.A, tri.B, tri.C, partner.B];
     if (!boundsOverlap(polygonBounds(quad), padBounds)) {
@@ -816,7 +820,7 @@ function resolvePenrose(
       transform,
       isPrimary: false,
       colorIndex: tri.kind === 'A' ? 0 : 1,
-      cellCoords: { i: idx, j: 0, subIndex: 0 },
+      cellCoords: { i: stableIdx, j: 0, subIndex: 0 },
     });
   }
 
@@ -835,7 +839,8 @@ function resolvePenrose(
 /** Resolves any of the 15 Multi-Polygon tiling presets. */
 export function resolveMultiPolygon(
   config: PatternConfig,
-  viewportBounds: Bounds2D
+  viewportBounds: Bounds2D,
+  maxExtent = 0
 ): TilingResult {
   if (config.multiPolygonPreset === 'penrose-p3' || config.multiPolygonPreset === 'penrose-p2') {
     return resolvePenrose(config.multiPolygonPreset, config, viewportBounds);
@@ -847,7 +852,8 @@ export function resolveMultiPolygon(
     def.basisU,
     def.basisV,
     viewportBounds,
-    2
+    2,
+    maxExtent
   );
 
   const instances: TileInstance[] = [];

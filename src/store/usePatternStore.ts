@@ -15,6 +15,7 @@ import type {
   PatternConfig,
   PatternLayer,
   TileMatrixCell,
+  TileRotationConfig,
   Vec2,
   ViewSettings,
 } from '../types/pattern.ts';
@@ -57,6 +58,17 @@ function createEmptyMatrixCells(size: 2 | 3): TileMatrixCell[] {
   }));
 }
 
+export const INITIAL_TILE_ROTATION: TileRotationConfig = {
+  rule: 'none',
+  stepX: 1,
+  stepY: 0,
+  checkerStep: 1,
+  seed: 42,
+  allowRandomFlip: false,
+  targetSlotId: 'all',
+  overrides: {},
+};
+
 export const INITIAL_PATTERN_CONFIG: PatternConfig = {
   category: 'multi-polygon',
   gridType: 'square',
@@ -76,6 +88,8 @@ export const INITIAL_PATTERN_CONFIG: PatternConfig = {
     size: 2,
     cells: createEmptyMatrixCells(2),
   },
+  tileRotation: { ...INITIAL_TILE_ROTATION, overrides: {} },
+  patternExtent: 10,
   backgroundColor: '#12141c',
   slotColors: {
     'slot-a': '#26466d',
@@ -144,8 +158,13 @@ type Action =
   | { type: 'SET_ALTERNATING_PALETTE_COLOR'; index: number; color: string }
   | { type: 'TOGGLE_MATRIX_ENABLED'; enabled: boolean }
   | { type: 'SET_MATRIX_SIZE'; size: 2 | 3 }
-  | { type: 'CYCLE_MATRIX_CELL_ROTATION'; index: number }
+  | { type: 'CYCLE_MATRIX_CELL_ROTATION'; index: number; order?: number }
   | { type: 'TOGGLE_MATRIX_CELL_FLIP'; index: number; axis: 'x' | 'y' }
+  | { type: 'UPDATE_TILE_ROTATION'; patch: Partial<TileRotationConfig> }
+  | { type: 'STEP_TILE_OVERRIDE'; instanceKey: string; delta: number; order: number }
+  | { type: 'CLEAR_TILE_OVERRIDE'; instanceKey: string }
+  | { type: 'CLEAR_ALL_TILE_OVERRIDES' }
+  | { type: 'SET_PATTERN_EXTENT'; extent: number }
   | { type: 'SET_CAMERA'; camera: CameraState }
   | { type: 'RESET_CAMERA' }
   | { type: 'SELECT_SLOT'; slotId: string }
@@ -214,7 +233,21 @@ const MOTIF_ORDER: DemoMotifStyle[] = ['rings', 'directional', 'botanical', 'non
 function reducer(state: PatternEditorState, action: Action): PatternEditorState {
   switch (action.type) {
     case 'UPDATE_CONFIG': {
-      const next = { ...state.config, ...action.patch };
+      const next: PatternConfig = { ...state.config, ...action.patch };
+      const topologyChanged =
+        (action.patch.category !== undefined && action.patch.category !== state.config.category) ||
+        (action.patch.gridType !== undefined && action.patch.gridType !== state.config.gridType) ||
+        (action.patch.wallpaperGroup !== undefined && action.patch.wallpaperGroup !== state.config.wallpaperGroup) ||
+        (action.patch.useWallpaperPreset !== undefined && action.patch.useWallpaperPreset !== state.config.useWallpaperPreset) ||
+        (action.patch.multiPolygonPreset !== undefined && action.patch.multiPolygonPreset !== state.config.multiPolygonPreset) ||
+        (action.patch.escherPreset !== undefined && action.patch.escherPreset !== state.config.escherPreset);
+      if (topologyChanged) {
+        next.tileRotation = {
+          ...next.tileRotation,
+          targetSlotId: 'all',
+          overrides: {},
+        };
+      }
       return action.recordHistory ? withHistory(state, next) : { ...state, config: next };
     }
 
@@ -237,6 +270,10 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
       return withHistory(state, {
         ...state.config,
         tileMatrix: { ...state.config.tileMatrix, enabled: action.enabled },
+        tileRotation: {
+          ...state.config.tileRotation,
+          rule: action.enabled ? 'matrix' : 'none',
+        },
       });
 
     case 'SET_MATRIX_SIZE':
@@ -250,8 +287,9 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
       });
 
     case 'CYCLE_MATRIX_CELL_ROTATION': {
+      const mod = Math.max(2, Math.round(action.order ?? 12));
       const cells = state.config.tileMatrix.cells.map((c, idx) =>
-        idx === action.index ? { ...c, rotationSteps: (c.rotationSteps + 1) % 6 } : c
+        idx === action.index ? { ...c, rotationSteps: (c.rotationSteps + 1) % mod } : c
       );
       return withHistory(state, {
         ...state.config,
@@ -274,6 +312,78 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
         tileMatrix: { ...state.config.tileMatrix, cells },
       });
     }
+
+    case 'UPDATE_TILE_ROTATION': {
+      const nextRot: TileRotationConfig = {
+        ...state.config.tileRotation,
+        ...action.patch,
+      };
+      return withHistory(state, {
+        ...state.config,
+        tileRotation: nextRot,
+        tileMatrix: {
+          ...state.config.tileMatrix,
+          enabled: nextRot.rule === 'matrix',
+        },
+      });
+    }
+
+    case 'STEP_TILE_OVERRIDE': {
+      const order = Math.max(1, Math.round(action.order));
+      if (order <= 1) return state;
+      const curOverrides = { ...state.config.tileRotation.overrides };
+      const prev = curOverrides[action.instanceKey] ?? 0;
+      const nextVal = (((prev + action.delta) % order) + order) % order;
+      if (nextVal === 0) {
+        delete curOverrides[action.instanceKey];
+      } else {
+        if (!(action.instanceKey in curOverrides)) {
+          const keys = Object.keys(curOverrides);
+          if (keys.length >= 2000) {
+            delete curOverrides[keys[0]];
+          }
+        }
+        curOverrides[action.instanceKey] = nextVal;
+      }
+      return withHistory(state, {
+        ...state.config,
+        tileRotation: {
+          ...state.config.tileRotation,
+          overrides: curOverrides,
+        },
+      });
+    }
+
+    case 'CLEAR_TILE_OVERRIDE': {
+      if (!(action.instanceKey in state.config.tileRotation.overrides)) return state;
+      const curOverrides = { ...state.config.tileRotation.overrides };
+      delete curOverrides[action.instanceKey];
+      return withHistory(state, {
+        ...state.config,
+        tileRotation: {
+          ...state.config.tileRotation,
+          overrides: curOverrides,
+        },
+      });
+    }
+
+    case 'CLEAR_ALL_TILE_OVERRIDES':
+      return withHistory(state, {
+        ...state.config,
+        tileRotation: {
+          ...state.config.tileRotation,
+          overrides: {},
+        },
+      });
+
+    case 'SET_PATTERN_EXTENT':
+      return {
+        ...state,
+        config: {
+          ...state.config,
+          patternExtent: Math.max(0, Math.min(40, Math.round(action.extent))),
+        },
+      };
 
     case 'SET_CAMERA':
       return { ...state, camera: action.camera };

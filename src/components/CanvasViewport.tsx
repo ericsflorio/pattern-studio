@@ -250,6 +250,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [imageLoadVersion, setImageLoadVersion] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [hoveredTileKey, setHoveredTileKey] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -486,6 +487,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (key === 'v') dispatch({ type: 'SET_TOOL', tool: 'select' });
       else if (key === 'a') dispatch({ type: 'SET_TOOL', tool: 'node' });
       else if (key === 'e') dispatch({ type: 'SET_TOOL', tool: 'escher' });
+      else if (key === 'w') dispatch({ type: 'SET_TOOL', tool: 'tile-rotate' });
       else if (key === 'h') dispatch({ type: 'SET_TOOL', tool: 'pan' });
       else if (key === 'p') dispatch({ type: 'SET_TOOL', tool: 'pen' });
       else if (key === 'b') dispatch({ type: 'SET_TOOL', tool: 'freehand' });
@@ -565,6 +567,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         penDraft,
         freehandDraft,
         snapWorldPt,
+        hoveredTileKey: activeTool === 'tile-rotate' ? hoveredTileKey : null,
       },
     });
   }, [
@@ -582,6 +585,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     penDraft,
     freehandDraft,
     snapWorldPt,
+    hoveredTileKey,
     imageLoadVersion,
   ]);
 
@@ -596,27 +600,35 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     };
   };
 
-  const worldToSlot = (worldPt: Vec2, slotId: string): Vec2 => {
+  const getPrimaryArtTransform = (slotId: string) => {
     const primary = primaryBySlot.get(slotId);
-    if (!primary) return worldPt;
-    const inv = matInvert(primary.transform);
+    if (!primary) return null;
+    return primary.contentTransform
+      ? matMultiply(primary.transform, primary.contentTransform)
+      : primary.transform;
+  };
+
+  const worldToSlot = (worldPt: Vec2, slotId: string): Vec2 => {
+    const artMat = getPrimaryArtTransform(slotId);
+    if (!artMat) return worldPt;
+    const inv = matInvert(artMat);
     return inv ? applyMat(inv, worldPt) : worldPt;
   };
 
   const slotToWorld = (slotPt: Vec2, slotId: string): Vec2 => {
-    const primary = primaryBySlot.get(slotId);
-    return primary ? applyMat(primary.transform, slotPt) : slotPt;
+    const artMat = getPrimaryArtTransform(slotId);
+    return artMat ? applyMat(artMat, slotPt) : slotPt;
   };
 
   const hitTestGizmoHandle = (
     worldPt: Vec2,
     layer: PatternLayer
   ): GizmoHandle | null => {
-    const primary = primaryBySlot.get(layer.slotId);
-    if (!primary) return null;
+    const artMat = getPrimaryArtTransform(layer.slotId);
+    if (!artMat) return null;
     const bounds = getLayerLocalBounds(layer);
     const worldMat = matMultiply(
-      primary.transform,
+      artMat,
       getLayerTransformMatrix(layer.transform)
     );
     const midX = (bounds.minX + bounds.maxX) * 0.5;
@@ -689,6 +701,40 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     if (e.button !== 0) return;
     const worldPt = screenToWorld(e.clientX, e.clientY);
+
+    // -1. TILE ROTATE TOOL (Option C individual sparse click override)
+    if (activeTool === 'tile-rotate') {
+      for (const inst of tiling.instances) {
+        const slot = slotMap.get(inst.slotId);
+        if (!slot) continue;
+        const inv = matInvert(inst.transform);
+        if (!inv) continue;
+        if (pointInPolygon(applyMat(inv, worldPt), slot.polygon)) {
+          const order = slot.rotationalSymmetry ?? 1;
+          if (order <= 1) {
+            showToast(
+              'As bordas deste tile não permitem rotação interna sem quebrar o encaixe.'
+            );
+            return;
+          }
+          const instanceKey =
+            inst.instanceKey ??
+            `${inst.slotId}:${inst.cellCoords.i},${inst.cellCoords.j},${inst.cellCoords.subIndex}`;
+          if (e.altKey) {
+            dispatch({ type: 'CLEAR_TILE_OVERRIDE', instanceKey });
+          } else {
+            dispatch({
+              type: 'STEP_TILE_OVERRIDE',
+              instanceKey,
+              delta: e.shiftKey ? -1 : 1,
+              order,
+            });
+          }
+          return;
+        }
+      }
+      return;
+    }
 
     // 0. ESCHER SCULPTING TOOL
     if (activeTool === 'escher' && tiling.escherEdgeGuides) {
@@ -977,10 +1023,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     // 4. NODE EDIT TOOL (Bezier anchors & handles)
     if (activeTool === 'node') {
       if (selectedLayer && selectedLayer.kind === 'path' && !selectedLayer.locked) {
-        const primary = primaryBySlot.get(selectedLayer.slotId);
-        if (primary) {
+        const artMat = getPrimaryArtTransform(selectedLayer.slotId);
+        if (artMat) {
           const slotToWorldMat = matMultiply(
-            primary.transform,
+            artMat,
             getLayerTransformMatrix(selectedLayer.transform)
           );
           const worldToLayerMat = matInvert(slotToWorldMat);
@@ -1116,9 +1162,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         }
         dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
         if (handle === 'rotate') {
-          const primary = primaryBySlot.get(selectedLayer.slotId);
-          const centerWorld = primary
-            ? applyMat(primary.transform, {
+          const artMat = getPrimaryArtTransform(selectedLayer.slotId);
+          const centerWorld = artMat
+            ? applyMat(artMat, {
                 x: selectedLayer.transform.x,
                 y: selectedLayer.transform.y,
               })
@@ -1523,7 +1569,26 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const rawSlotPt = worldToSlot(worldPt, selectedSlotId);
       const snapped = snapSlotPoint(rawSlotPt, slot, camera.zoom, view.snapEnabled);
       setSnapWorldPt(snapped.snapped ? slotToWorld(snapped.point, selectedSlotId) : null);
+    } else if (activeTool === 'tile-rotate') {
+      let foundKey: string | null = null;
+      for (const inst of tiling.instances) {
+        const slot = slotMap.get(inst.slotId);
+        if (!slot) continue;
+        const inv = matInvert(inst.transform);
+        if (!inv) continue;
+        if (pointInPolygon(applyMat(inv, worldPt), slot.polygon)) {
+          foundKey =
+            inst.instanceKey ??
+            `${inst.slotId}:${inst.cellCoords.i},${inst.cellCoords.j},${inst.cellCoords.subIndex}`;
+          break;
+        }
+      }
+      if (foundKey !== hoveredTileKey) {
+        setHoveredTileKey(foundKey);
+      }
+      if (snapWorldPt) setSnapWorldPt(null);
     } else {
+      if (hoveredTileKey) setHoveredTileKey(null);
       if (snapWorldPt) setSnapWorldPt(null);
     }
   };
@@ -1675,10 +1740,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
 
     if (activeTool === 'node' && selectedLayer?.kind === 'path') {
-      const primary = primaryBySlot.get(selectedLayer.slotId);
-      if (primary) {
+      const artMat = getPrimaryArtTransform(selectedLayer.slotId);
+      if (artMat) {
         const slotToWorldMat = matMultiply(
-          primary.transform,
+          artMat,
           getLayerTransformMatrix(selectedLayer.transform)
         );
         const tol = 9 / Math.max(0.2, camera.zoom);
@@ -2062,6 +2127,30 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               <strong>Modo Escher:</strong> Abra a aba <strong>Escher</strong> à direita
               para esculpir tesselações de bordas pareadas!
             </span>
+          )}
+        </div>
+      )}
+
+      {activeTool === 'tile-rotate' && (
+        <div className="tool-floating-bar node-mode-bar">
+          <span>
+            <strong>Girar Tile (W):</strong> Clique gira +1 passo •{' '}
+            <strong>Shift+Clique</strong> -1 • <strong>Alt+Clique</strong> reseta
+          </span>
+          {Object.keys(config.tileRotation.overrides).length > 0 && (
+            <>
+              <span className="node-mode-sep" />
+              <span className="mono" style={{ fontSize: 10.5, color: '#fbbf24' }}>
+                {Object.keys(config.tileRotation.overrides).length} ajuste(s)
+              </span>
+              <button
+                className="btn btn-xs"
+                onClick={() => dispatch({ type: 'CLEAR_ALL_TILE_OVERRIDES' })}
+                title="Limpar todos os cliques individuais de rotação"
+              >
+                Limpar Ajustes
+              </button>
+            </>
           )}
         </div>
       )}

@@ -54,7 +54,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const zoomPercent = Math.round(camera.zoom * 100);
 
   const adjustZoom = (factor: number) => {
-    const nextZoom = Math.max(0.15, Math.min(8, camera.zoom * factor));
+    const nextZoom = Math.max(0.12, Math.min(8, camera.zoom * factor));
     dispatch({ type: 'SET_CAMERA', camera: { ...camera, zoom: nextZoom } });
   };
 

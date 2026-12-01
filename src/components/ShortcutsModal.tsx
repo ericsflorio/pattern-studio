@@ -24,6 +24,7 @@ const GROUPS = [
     items: [
       ['V', 'Selecionar / Mover / Escalar / Girar'],
       ['A', 'Editar nós e alças Bezier'],
+      ['W', 'Girar arte interna de um tile individual'],
       ['P', 'Caneta (Curvas Bezier)'],
       ['B', 'Mão Livre → Bezier'],
       ['R / O / T', 'Retângulo / Elipse / Triângulo'],

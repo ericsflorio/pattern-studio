@@ -51,6 +51,8 @@ export interface EditorOverlayState {
   } | null;
   /** World-space snap indicator dot. */
   snapWorldPt: Vec2 | null;
+  /** Instance key currently hovered by the Tile Rotate (W) tool. */
+  hoveredTileKey?: string | null;
 }
 
 export interface RenderOptions {
@@ -887,6 +889,17 @@ export function renderPatternCanvas(
       ctx.clip();
       ctx.globalAlpha = alpha;
 
+      if (inst.contentTransform) {
+        ctx.transform(
+          inst.contentTransform.a,
+          inst.contentTransform.b,
+          inst.contentTransform.c,
+          inst.contentTransform.d,
+          inst.contentTransform.tx,
+          inst.contentTransform.ty
+        );
+      }
+
       const radius = slotRadiusMap.get(slot.id) ?? 60;
       const motifScale =
         intraTransforms.length > 1 ? radius * 0.65 : radius * 0.95;
@@ -908,6 +921,17 @@ export function renderPatternCanvas(
       if (config.clipToSlot) {
         traceSlotOutline(ctx, slot);
         ctx.clip();
+      }
+
+      if (inst.contentTransform) {
+        ctx.transform(
+          inst.contentTransform.a,
+          inst.contentTransform.b,
+          inst.contentTransform.c,
+          inst.contentTransform.d,
+          inst.contentTransform.tx,
+          inst.contentTransform.ty
+        );
       }
 
       for (const sym of intraTransforms) {
@@ -953,10 +977,29 @@ export function renderPatternCanvas(
   // PASS 3: Outlines, symmetry guides, Escher paired edges & gizmos
   // -------------------------------------------------------------------------
   ctx.filter = 'none';
-  if (view.showGuides || view.showSlotOutlines) {
+  const isTileRotateTool = overlay?.activeTool === 'tile-rotate';
+  const skipNeighborOutlinesForPerf =
+    !isTileRotateTool && orderedInstances.length > 500 && camera.zoom < 0.45;
+
+  if (view.showGuides || view.showSlotOutlines || isTileRotateTool) {
     for (const inst of orderedInstances) {
       const slot = slotMap.get(inst.slotId);
       if (!slot) continue;
+
+      const isHoveredRotate =
+        isTileRotateTool &&
+        Boolean(overlay?.hoveredTileKey) &&
+        inst.instanceKey === overlay?.hoveredTileKey;
+      const hasOverrideHighlight = isTileRotateTool && Boolean(inst.hasManualOverride);
+
+      if (
+        !inst.isPrimary &&
+        !isHoveredRotate &&
+        !hasOverrideHighlight &&
+        (skipNeighborOutlinesForPerf || !view.showGuides)
+      ) {
+        continue;
+      }
 
       ctx.save();
       ctx.transform(
@@ -968,7 +1011,18 @@ export function renderPatternCanvas(
         inst.transform.ty
       );
       traceSlotOutline(ctx, slot);
-      if (inst.isPrimary) {
+      if (isHoveredRotate) {
+        const rotatable = (slot.rotationalSymmetry ?? 1) > 1;
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = rotatable ? '#38bdf8' : '#ef4444';
+        ctx.lineWidth = 2.6 / Math.max(0.2, camera.zoom);
+        ctx.stroke();
+      } else if (hasOverrideHighlight) {
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.8 / Math.max(0.2, camera.zoom);
+        ctx.stroke();
+      } else if (inst.isPrimary && (view.showGuides || view.showSlotOutlines)) {
         const isSelected = inst.slotId === selectedSlotId;
         ctx.globalAlpha = 1;
         ctx.strokeStyle = isSelected ? '#38bdf8' : 'rgba(148, 163, 184, 0.85)';
@@ -976,6 +1030,11 @@ export function renderPatternCanvas(
         if (!isSelected) {
           ctx.setLineDash([5 / camera.zoom, 4 / camera.zoom]);
         }
+        ctx.stroke();
+      } else if (view.showGuides && view.showSlotOutlines !== false) {
+        ctx.globalAlpha = Math.max(0.2, view.ghostOpacity * 0.55);
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.25)';
+        ctx.lineWidth = 1 / Math.max(0.2, camera.zoom);
         ctx.stroke();
       } else if (view.showGuides) {
         ctx.globalAlpha = Math.max(0.2, view.ghostOpacity * 0.55);
@@ -1007,16 +1066,23 @@ export function renderPatternCanvas(
     );
   }
 
-  // Active layer gizmo or node editor overlay
-  if (overlay?.selectedLayer && overlay.activeTool !== 'escher') {
+  // Active layer gizmo or node editor overlay (respecting primary artwork contentTransform)
+  if (
+    overlay?.selectedLayer &&
+    overlay.activeTool !== 'escher' &&
+    overlay.activeTool !== 'tile-rotate'
+  ) {
     const primary = primaryBySlot.get(overlay.selectedLayer.slotId);
     if (primary) {
+      const primaryArtMat = primary.contentTransform
+        ? matMultiply(primary.transform, primary.contentTransform)
+        : primary.transform;
       if (
         overlay.activeTool === 'node' &&
         overlay.selectedLayer.kind === 'path'
       ) {
         const slotToWorld = matMultiply(
-          primary.transform,
+          primaryArtMat,
           getLayerTransformMatrix(overlay.selectedLayer.transform)
         );
         drawBezierNodeOverlay(
@@ -1029,7 +1095,7 @@ export function renderPatternCanvas(
           overlay.selectedLayer.closed
         );
       } else if (overlay.activeTool !== 'pan') {
-        drawTransformGizmo(ctx, primary.transform, overlay.selectedLayer, camera.zoom);
+        drawTransformGizmo(ctx, primaryArtMat, overlay.selectedLayer, camera.zoom);
       }
     }
   }
@@ -1038,15 +1104,18 @@ export function renderPatternCanvas(
   if (overlay?.penDraft && overlay.penDraft.anchors.length > 0) {
     const primary = primaryBySlot.get(overlay.penDraft.slotId);
     if (primary) {
+      const primaryArtMat = primary.contentTransform
+        ? matMultiply(primary.transform, primary.contentTransform)
+        : primary.transform;
       const invZ = 1 / Math.max(0.15, camera.zoom);
       ctx.save();
       ctx.transform(
-        primary.transform.a,
-        primary.transform.b,
-        primary.transform.c,
-        primary.transform.d,
-        primary.transform.tx,
-        primary.transform.ty
+        primaryArtMat.a,
+        primaryArtMat.b,
+        primaryArtMat.c,
+        primaryArtMat.d,
+        primaryArtMat.tx,
+        primaryArtMat.ty
       );
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2 * invZ;
@@ -1066,7 +1135,7 @@ export function renderPatternCanvas(
 
       drawBezierNodeOverlay(
         ctx,
-        primary.transform,
+        primaryArtMat,
         overlay.penDraft.anchors,
         camera.zoom,
         overlay.penDraft.anchors.length - 1,

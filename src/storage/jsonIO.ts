@@ -50,6 +50,38 @@ export function normalizeImportedConfig(
             }))
           : fallback.tileMatrix.cells.map((c) => ({ ...c })),
     },
+    tileRotation: {
+      rule:
+        raw.tileRotation?.rule ??
+        (raw.tileMatrix?.enabled ? 'matrix' : fallback.tileRotation.rule),
+      stepX: Number.isFinite(raw.tileRotation?.stepX)
+        ? Number(raw.tileRotation?.stepX)
+        : fallback.tileRotation.stepX,
+      stepY: Number.isFinite(raw.tileRotation?.stepY)
+        ? Number(raw.tileRotation?.stepY)
+        : fallback.tileRotation.stepY,
+      checkerStep: Number.isFinite(raw.tileRotation?.checkerStep)
+        ? Number(raw.tileRotation?.checkerStep)
+        : fallback.tileRotation.checkerStep,
+      seed: Number.isFinite(raw.tileRotation?.seed)
+        ? Number(raw.tileRotation?.seed)
+        : fallback.tileRotation.seed,
+      allowRandomFlip: Boolean(
+        raw.tileRotation?.allowRandomFlip ?? fallback.tileRotation.allowRandomFlip
+      ),
+      targetSlotId:
+        typeof raw.tileRotation?.targetSlotId === 'string'
+          ? raw.tileRotation.targetSlotId
+          : fallback.tileRotation.targetSlotId,
+      overrides:
+        raw.tileRotation?.overrides && typeof raw.tileRotation.overrides === 'object'
+          ? { ...raw.tileRotation.overrides }
+          : {},
+    },
+    patternExtent:
+      Number.isFinite(raw.patternExtent) && Number(raw.patternExtent) >= 0
+        ? Math.min(40, Math.round(Number(raw.patternExtent)))
+        : fallback.patternExtent,
     slotColors: {
       ...fallback.slotColors,
       ...(raw.slotColors && typeof raw.slotColors === 'object' ? raw.slotColors : {}),

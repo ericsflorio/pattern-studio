@@ -161,6 +161,7 @@ export type ActiveTool =
   | 'select'
   | 'node'
   | 'escher'
+  | 'tile-rotate'
   | 'pan'
   | 'pen'
   | 'freehand'
@@ -170,6 +171,27 @@ export type ActiveTool =
   | 'polygon'
   | 'star'
   | 'line';
+
+/** Hybrid (Option C) per-tile internal rotation rule mode. */
+export type TileRotationRuleMode =
+  | 'none'
+  | 'checker'
+  | 'sequence'
+  | 'matrix'
+  | 'random-seed';
+
+/** Structural repetition rule + sparse manual overrides for per-tile internal rotation. */
+export interface TileRotationConfig {
+  rule: TileRotationRuleMode;
+  stepX: number;
+  stepY: number;
+  checkerStep: number;
+  seed: number;
+  allowRandomFlip: boolean;
+  targetSlotId: 'all' | string;
+  /** Sparse relative step overrides keyed by `${slotId}:${i},${j},${subIndex}`. */
+  overrides: Record<string, number>;
+}
 
 /** Global linked color swatch. Editing its `hex` updates all linked layers in real time. */
 export interface ColorSwatch {
@@ -314,6 +336,10 @@ export interface PatternConfig {
   penroseGenerations: number;
 
   tileMatrix: TileMatrixConfig;
+  /** Hybrid internal tile rotation rules + sparse individual overrides. */
+  tileRotation: TileRotationConfig;
+  /** Max lattice cells from origin in each direction (0 = infinite viewport range). */
+  patternExtent: number;
   backgroundColor: string;
   /** Custom fill overrides keyed by TileSlot.id. */
   slotColors: Record<string, string>;
@@ -348,6 +374,10 @@ export interface TileSlot {
   /** Optional smooth Bezier boundary used by Escher Mode tiles. */
   bezierOutline?: BezierAnchor[];
   defaultFill: string;
+  /** Cyclic rotational symmetry order (1 = asymmetric, 2 = 180°, 4 = 90°, 6 = 60°, etc.). */
+  rotationalSymmetry?: number;
+  /** Whether mirroring around slot-local X / Y axes preserves the boundary polygon. */
+  mirrorSymmetry?: { x: boolean; y: boolean };
 }
 
 /** A concrete placed copy of a TileSlot on the infinite canvas. */
@@ -359,6 +389,14 @@ export interface TileInstance {
   /** Index used by alternatingColoring to assign contrasting colors to neighbors. */
   colorIndex: number;
   cellCoords: { i: number; j: number; subIndex: number };
+  /** Stable identifier `${slotId}:${i},${j},${subIndex}` for sparse per-tile overrides. */
+  instanceKey?: string;
+  /** Optional local rotation/flip applied ONLY to internal artwork (preserving slot borders). */
+  contentTransform?: Mat2D;
+  /** Effective discrete rotation step index applied to this instance's internal artwork. */
+  rotationSteps?: number;
+  /** True when this instance has an active manual click override on top of the base rule. */
+  hasManualOverride?: boolean;
 }
 
 /** Visual guide overlay for mirror axes, glide-reflection axes, and rotation centers. */
@@ -381,6 +419,9 @@ export interface TilingResult {
   isPeriodic: boolean;
   basisU?: Vec2;
   basisV?: Vec2;
+  /** Effective repeat period when periodic rotation rules expand the fundamental cell. */
+  repeatBasisU?: Vec2;
+  repeatBasisV?: Vec2;
   unitCellPlacements?: UnitCellPlacement[];
   /**
    * Optional intra-cell symmetry transforms (used by the 17 Wallpaper Groups).

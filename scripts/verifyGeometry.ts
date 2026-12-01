@@ -46,6 +46,7 @@ import { WALLPAPER_GROUPS_META } from '../src/engine/symmetryEngine.ts';
 import { resolveTiling } from '../src/engine/tilingResolver.ts';
 import {
   applyMatToPolygon,
+  detectPolygonRotationalSymmetry,
   polygonArea,
   polygonBounds,
   vecDist,
@@ -94,6 +95,9 @@ function verifyCommonResult(label: string, config: PatternConfig) {
 
   for (const inst of res.instances) {
     assertRigidIsometry(`${label} instance(${inst.slotId})`, inst.transform);
+    if (inst.contentTransform) {
+      assertRigidIsometry(`${label} contentTransform(${inst.slotId})`, inst.contentTransform);
+    }
   }
   if (res.intraTileTransforms) {
     res.intraTileTransforms.forEach((m, idx) => {
@@ -566,6 +570,143 @@ assert(
 const inserted = insertNodeOnAnchors(modeAnchors, 0, false);
 assert(inserted.anchors.length === 4 && inserted.insertedIndex === 1, 'insertNodeOnAnchors failed');
 console.log('OK   Movable Escher vertices (7 presets), Unbounded curves & 5 Bezier node modes passed');
+
+// 9. Option C Checks: Polygon Symmetry Orders, Hybrid Rotation Rules, Overrides & Pattern Extent
+const symCases: Array<{
+  label: string;
+  cfg: PatternConfig;
+  expectedOrders: number[];
+}> = [
+  {
+    label: 'square',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'grid-symmetry', useWallpaperPreset: false, gridType: 'square' },
+    expectedOrders: [4],
+  },
+  {
+    label: 'rectangle(1.5)',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'grid-symmetry', useWallpaperPreset: false, gridType: 'rectangle', aspectRatio: 1.5 },
+    expectedOrders: [2],
+  },
+  {
+    label: 'hex-pointy',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'grid-symmetry', useWallpaperPreset: false, gridType: 'hex-pointy' },
+    expectedOrders: [6],
+  },
+  {
+    label: 'triangular',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'grid-symmetry', useWallpaperPreset: false, gridType: 'triangular' },
+    expectedOrders: [3],
+  },
+  {
+    label: 'arch-4-8-8',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'multi-polygon', multiPolygonPreset: 'arch-4-8-8' },
+    expectedOrders: [8, 4],
+  },
+  {
+    label: 'arch-3-12-12',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'multi-polygon', multiPolygonPreset: 'arch-3-12-12' },
+    expectedOrders: [12, 3],
+  },
+  {
+    label: 'cairo',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'multi-polygon', multiPolygonPreset: 'cairo-pentagonal' },
+    expectedOrders: [1],
+  },
+  {
+    label: 'islamic-star-cross',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'multi-polygon', multiPolygonPreset: 'islamic-star-cross' },
+    expectedOrders: [8, 4],
+  },
+  {
+    label: 'penrose-p3',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'multi-polygon', multiPolygonPreset: 'penrose-p3', penroseGenerations: 4 },
+    expectedOrders: [2, 2],
+  },
+  {
+    label: 'penrose-p2',
+    cfg: { ...INITIAL_PATTERN_CONFIG, category: 'multi-polygon', multiPolygonPreset: 'penrose-p2', penroseGenerations: 4 },
+    expectedOrders: [1, 1],
+  },
+];
+
+for (const sc of symCases) {
+  const res = resolveTiling(sc.cfg, TEST_BOUNDS);
+  const gotOrders = res.slots.map((s) => detectPolygonRotationalSymmetry(s.polygon));
+  assert(
+    gotOrders.length === sc.expectedOrders.length &&
+      gotOrders.every((o, idx) => o === sc.expectedOrders[idx]),
+    `SymmetryOrder[${sc.label}]: expected [${sc.expectedOrders.join(',')}], got [${gotOrders.join(',')}]`
+  );
+}
+
+// Verify Option C rules + manual overrides on Base Grids and Multi-Polygons
+const optionCTests: PatternConfig[] = [
+  {
+    ...INITIAL_PATTERN_CONFIG,
+    category: 'grid-symmetry',
+    useWallpaperPreset: false,
+    gridType: 'square',
+    tileRotation: { ...INITIAL_PATTERN_CONFIG.tileRotation, rule: 'checker', checkerStep: 1, overrides: { 'slot-a:0,0,0': 2 } },
+  },
+  {
+    ...INITIAL_PATTERN_CONFIG,
+    category: 'grid-symmetry',
+    useWallpaperPreset: false,
+    gridType: 'hex-pointy',
+    tileRotation: { ...INITIAL_PATTERN_CONFIG.tileRotation, rule: 'sequence', stepX: 1, stepY: 2 },
+  },
+  {
+    ...INITIAL_PATTERN_CONFIG,
+    category: 'grid-symmetry',
+    useWallpaperPreset: false,
+    gridType: 'rectangle',
+    aspectRatio: 1.5,
+    tileRotation: { ...INITIAL_PATTERN_CONFIG.tileRotation, rule: 'matrix' },
+    tileMatrix: { ...INITIAL_PATTERN_CONFIG.tileMatrix, enabled: true, size: 2 },
+  },
+  {
+    ...INITIAL_PATTERN_CONFIG,
+    category: 'multi-polygon',
+    multiPolygonPreset: 'arch-4-8-8',
+    tileRotation: { ...INITIAL_PATTERN_CONFIG.tileRotation, rule: 'random-seed', seed: 1337, allowRandomFlip: true, overrides: { 'slot-a:0,0,0': 3 } },
+  },
+  {
+    ...INITIAL_PATTERN_CONFIG,
+    category: 'multi-polygon',
+    multiPolygonPreset: 'penrose-p3',
+    penroseGenerations: 4,
+    tileRotation: { ...INITIAL_PATTERN_CONFIG.tileRotation, rule: 'checker', checkerStep: 1 },
+  },
+];
+
+for (let i = 0; i < optionCTests.length; i++) {
+  const res = verifyCommonResult(`OptionC[${i}]`, optionCTests[i]);
+  assert(
+    res.instances.some((inst) => inst.contentTransform !== undefined),
+    `OptionC[${i}]: expected rotated contentTransform on instances`
+  );
+}
+
+// Verify patternExtent caps zoom-out instance count, while ignoreExtent exports unbounded
+const wideBounds: Bounds2D = { minX: -5000, minY: -5000, maxX: 5000, maxY: 5000 };
+const boundedRes = resolveTiling(
+  { ...INITIAL_PATTERN_CONFIG, category: 'grid-symmetry', useWallpaperPreset: false, gridType: 'square', patternExtent: 5 },
+  wideBounds
+);
+assert(
+  boundedRes.instances.length === 121, // (2*5 + 1)^2 = 11 * 11
+  `patternExtent=5 should produce 121 instances in wide view, got ${boundedRes.instances.length}`
+);
+const exportRes = resolveTiling(
+  { ...INITIAL_PATTERN_CONFIG, category: 'grid-symmetry', useWallpaperPreset: false, gridType: 'square', patternExtent: 5 },
+  wideBounds,
+  { ignoreExtent: true }
+);
+assert(
+  exportRes.instances.length > boundedRes.instances.length,
+  'ignoreExtent should allow more tiles for export than bounded viewport'
+);
+console.log('OK   Option C Symmetry Orders, Hybrid Rotation Rules, Overrides & Extent bounds passed');
 
 if (failures > 0) {
   throw new Error(`Verification FAILED with ${failures} error(s).`);

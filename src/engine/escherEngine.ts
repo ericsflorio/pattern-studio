@@ -866,7 +866,8 @@ function stitchClosedBezierOutline(edgeAnchorsList: BezierAnchor[][]): BezierAnc
 /** Resolves any of the 9 M.C. Escher presets into slots, curved outlines, edge guides, and instances. */
 export function resolveEscherTiling(
   config: PatternConfig,
-  viewportBounds: Bounds2D
+  viewportBounds: Bounds2D,
+  maxExtent = 0
 ): TilingResult {
   const preset = config.escherPreset;
   const spec = buildEscherSpec(preset, config);
@@ -968,7 +969,8 @@ export function resolveEscherTiling(
     spec.basisU,
     spec.basisV,
     viewportBounds,
-    3
+    3,
+    maxExtent
   );
 
   const instances: TileInstance[] = [];

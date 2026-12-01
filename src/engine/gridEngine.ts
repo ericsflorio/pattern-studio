@@ -1,11 +1,9 @@
 import type {
   BaseGridType,
   Bounds2D,
-  Mat2D,
   PatternConfig,
   SymmetryGuide,
   TileInstance,
-  TileMatrixConfig,
   TileSlot,
   TilingResult,
   UnitCellPlacement,
@@ -18,7 +16,6 @@ import {
   matIdentity,
   matMultiply,
   matRotate,
-  matScale,
   matTranslate,
   regularPolygon,
 } from './math2d.ts';
@@ -218,38 +215,19 @@ export function buildBaseGridDefinition(config: PatternConfig): BaseGridDefiniti
   };
 }
 
-/** Applies the optional 2x2 / 3x3 Tile Matrix rotation and reflection around each tile's center. */
-function applyMatrixOverride(
-  baseTransform: Mat2D,
-  i: number,
-  j: number,
-  matrix: TileMatrixConfig,
-  stepAngleRad: number
-): Mat2D {
-  if (!matrix.enabled) return baseTransform;
-  const n = matrix.size;
-  const mx = ((i % n) + n) % n;
-  const my = ((j % n) + n) % n;
-  const cell = matrix.cells[my * n + mx];
-  if (!cell) return baseTransform;
-
-  const rot = matRotate(cell.rotationSteps * stepAngleRad);
-  const flip = matScale(cell.flipX ? -1 : 1, cell.flipY ? -1 : 1);
-  // Apply flip then rotation in the tile's own local center, then place via baseTransform
-  return matMultiply(baseTransform, matMultiply(rot, flip));
-}
-
-/** Resolves a Base Grid (with optional Tile Matrix) into visible TileInstances and guides. */
+/** Resolves a Base Grid into visible TileInstances and guides (Option C rotations applied centrally in tilingResolver). */
 export function resolveBaseGrid(
   config: PatternConfig,
-  viewportBounds: Bounds2D
+  viewportBounds: Bounds2D,
+  maxExtent = 0
 ): TilingResult {
   const def = buildBaseGridDefinition(config);
   const { minI, maxI, minJ, maxJ } = computeLatticeRange(
     def.basisU,
     def.basisV,
     viewportBounds,
-    2
+    2,
+    maxExtent
   );
 
   const instances: TileInstance[] = [];
@@ -260,15 +238,7 @@ export function resolveBaseGrid(
       const latticeMat = matTranslate(tx, ty);
 
       def.placements.forEach((p, subIndex) => {
-        const worldMat = matMultiply(latticeMat, p.transform);
-        const finalMat = applyMatrixOverride(
-          worldMat,
-          i,
-          j,
-          config.tileMatrix,
-          def.stepAngleRad
-        );
-
+        const finalMat = matMultiply(latticeMat, p.transform);
         const isPrimary = i === 0 && j === 0 && subIndex === 0;
         // Checkerboard-friendly alternating index (handles triangular parity too)
         const parity =
@@ -302,8 +272,6 @@ export function resolveBaseGrid(
     basisU: def.basisU,
     basisV: def.basisV,
     unitCellPlacements: def.placements,
-    description: config.tileMatrix.enabled
-      ? `${def.slot.name} • Matriz ${config.tileMatrix.size}x${config.tileMatrix.size}`
-      : `${def.slot.name} • 1 Slot`,
+    description: `${def.slot.name} • 1 Slot`,
   };
 }

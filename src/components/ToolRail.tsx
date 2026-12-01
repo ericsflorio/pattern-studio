@@ -10,6 +10,7 @@ import {
   PenTool,
   Pencil,
   Puzzle,
+  RotateCw,
   Spline,
   Square,
   Star,
@@ -29,6 +30,7 @@ const NAV_TOOLS: ToolButtonDef[] = [
   { id: 'select', label: 'Selecionar / Transformar', shortcut: 'V', icon: <MousePointer2 size={17} /> },
   { id: 'node', label: 'Editar Nós Bezier', shortcut: 'A', icon: <Spline size={17} /> },
   { id: 'escher', label: 'Esculpir Borda Escher', shortcut: 'E', icon: <Puzzle size={17} /> },
+  { id: 'tile-rotate', label: 'Girar Tile Individualmente', shortcut: 'W', icon: <RotateCw size={17} /> },
   { id: 'pan', label: 'Mover Câmera (Pan)', shortcut: 'H', icon: <Hand size={17} /> },
 ];
 

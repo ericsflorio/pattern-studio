@@ -103,12 +103,16 @@ export async function renderPatternSheetToCanvas(
   const halfW = canvas.width / (2 * zoom);
   const halfH = canvas.height / (2 * zoom);
 
-  const tiling = resolveTiling(config, {
-    minX: -halfW,
-    minY: -halfH,
-    maxX: halfW,
-    maxY: halfH,
-  });
+  const tiling = resolveTiling(
+    config,
+    {
+      minX: -halfW,
+      minY: -halfH,
+      maxX: halfW,
+      maxY: halfH,
+    },
+    { ignoreExtent: true }
+  );
 
   renderPatternCanvas(ctx, {
     width: canvas.width,
@@ -145,15 +149,19 @@ export async function renderSeamlessRepeatToCanvas(
 }> {
   await ensureBitmapsLoaded(config.layers);
 
-  const probe = resolveTiling(config, {
-    minX: -200,
-    minY: -200,
-    maxX: 200,
-    maxY: 200,
-  });
+  const probe = resolveTiling(
+    config,
+    {
+      minX: -200,
+      minY: -200,
+      maxX: 200,
+      maxY: 200,
+    },
+    { ignoreExtent: true }
+  );
 
-  const basisU = probe.basisU ?? { x: config.tileSize, y: 0 };
-  const basisV = probe.basisV ?? { x: 0, y: config.tileSize };
+  const basisU = probe.repeatBasisU ?? probe.basisU ?? { x: config.tileSize, y: 0 };
+  const basisV = probe.repeatBasisV ?? probe.basisV ?? { x: 0, y: config.tileSize };
   const repeat = computeMinimalRectangularRepeat(basisU, basisV);
 
   const widthPx = Math.max(16, Math.round(targetWidthPx));
@@ -167,12 +175,16 @@ export async function renderSeamlessRepeatToCanvas(
 
   const padW = repeat.width * 1.25;
   const padH = repeat.height * 1.25;
-  const tiling = resolveTiling(config, {
-    minX: -padW,
-    minY: -padH,
-    maxX: padW,
-    maxY: padH,
-  });
+  const tiling = resolveTiling(
+    config,
+    {
+      minX: -padW,
+      minY: -padH,
+      maxX: padW,
+      maxY: padH,
+    },
+    { ignoreExtent: true }
+  );
 
   renderPatternCanvas(ctx, {
     width: widthPx,

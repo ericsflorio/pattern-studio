@@ -236,12 +236,14 @@ export function boundsOverlap(a: Bounds2D, b: Bounds2D): boolean {
 /**
  * Given lattice basis vectors (basisU, basisV) and a viewport bounding box,
  * computes exact integer index ranges [minI..maxI] and [minJ..maxJ] covering the viewport.
+ * When `maxExtent > 0`, clamps indices symmetrically to [-maxExtent..maxExtent].
  */
 export function computeLatticeRange(
   basisU: Vec2,
   basisV: Vec2,
   bounds: Bounds2D,
-  pad = 2
+  pad = 2,
+  maxExtent = 0
 ): { minI: number; maxI: number; minJ: number; maxJ: number } {
   const det = basisU.x * basisV.y - basisU.y * basisV.x;
   if (Math.abs(det) < 1e-6) {
@@ -270,16 +272,101 @@ export function computeLatticeRange(
     if (j > maxJ) maxJ = j;
   }
 
-  // Clamp total range safely so extreme zoom-out does not freeze the browser
-  const clampedMinI = Math.max(-60, Math.floor(minI) - pad);
-  const clampedMaxI = Math.min(60, Math.ceil(maxI) + pad);
-  const clampedMinJ = Math.max(-60, Math.floor(minJ) - pad);
-  const clampedMaxJ = Math.min(60, Math.ceil(maxJ) + pad);
+  // Clamp total range safely so extreme zoom-out or large maxExtent never freezes the browser
+  const cap = maxExtent > 0 ? Math.min(60, Math.round(maxExtent)) : 60;
+  const clampedMinI = Math.max(-cap, Math.floor(minI) - pad);
+  const clampedMaxI = Math.min(cap, Math.ceil(maxI) + pad);
+  const clampedMinJ = Math.max(-cap, Math.floor(minJ) - pad);
+  const clampedMaxJ = Math.min(cap, Math.ceil(maxJ) + pad);
 
   return {
     minI: clampedMinI,
     maxI: clampedMaxI,
     minJ: clampedMinJ,
     maxJ: clampedMaxJ,
+  };
+}
+
+/**
+ * Detects the highest cyclic rotational symmetry order k >= 1 around (0, 0)
+ * that leaves a centered polygon's boundary invariant (e.g., 4 for Square, 6 for Hex, 2 for Rhombus).
+ */
+export function detectPolygonRotationalSymmetry(polygon: readonly Vec2[]): number {
+  const n = polygon.length;
+  if (n < 3) return 1;
+
+  let maxR = 0;
+  for (const p of polygon) {
+    const r = Math.hypot(p.x, p.y);
+    if (r > maxR) maxR = r;
+  }
+  if (maxR < 1e-6) return 1;
+  const tol = Math.max(1e-3, maxR * 2e-3);
+
+  for (let k = n; k >= 2; k--) {
+    if (n % k !== 0) continue;
+    const ang = (2 * Math.PI) / k;
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+
+    let allMatch = true;
+    for (let i = 0; i < n; i++) {
+      const p = polygon[i];
+      const rx = p.x * c - p.y * s;
+      const ry = p.x * s + p.y * c;
+      let matched = false;
+      for (let j = 0; j < n; j++) {
+        if (Math.hypot(rx - polygon[j].x, ry - polygon[j].y) <= tol) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        allMatch = false;
+        break;
+      }
+    }
+    if (allMatch) return k;
+  }
+  return 1;
+}
+
+/**
+ * Checks whether mirroring across the local Y-axis (`x -> -x`, i.e. flipX)
+ * or local X-axis (`y -> -y`, i.e. flipY) preserves the centered polygon boundary.
+ */
+export function detectPolygonAxisSymmetry(polygon: readonly Vec2[]): {
+  x: boolean;
+  y: boolean;
+} {
+  const n = polygon.length;
+  if (n < 3) return { x: false, y: false };
+
+  let maxR = 0;
+  for (const p of polygon) {
+    const r = Math.hypot(p.x, p.y);
+    if (r > maxR) maxR = r;
+  }
+  const tol = Math.max(1e-3, maxR * 2e-3);
+
+  const checkAxis = (sx: number, sy: number): boolean => {
+    for (let i = 0; i < n; i++) {
+      const mx = polygon[i].x * sx;
+      const my = polygon[i].y * sy;
+      let matched = false;
+      for (let j = 0; j < n; j++) {
+        if (Math.hypot(mx - polygon[j].x, my - polygon[j].y) <= tol) {
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) return false;
+    }
+    return true;
+  };
+
+  return {
+    x: checkAxis(-1, 1),
+    y: checkAxis(1, -1),
   };
 }

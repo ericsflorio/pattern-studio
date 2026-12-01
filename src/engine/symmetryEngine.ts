@@ -421,7 +421,8 @@ function buildWallpaperSpec(config: PatternConfig): WallpaperSpec {
 /** Resolves any of the 17 Wallpaper Groups into visible instances and intra-cell symmetry transforms. */
 export function resolveWallpaperGroup(
   config: PatternConfig,
-  viewportBounds: Bounds2D
+  viewportBounds: Bounds2D,
+  maxExtent = 0
 ): TilingResult {
   const spec = buildWallpaperSpec(config);
   const { centered, centroid } = centerPolygon(spec.rawPolygon);
@@ -438,7 +439,8 @@ export function resolveWallpaperGroup(
     spec.basisU,
     spec.basisV,
     viewportBounds,
-    2
+    2,
+    maxExtent
   );
 
   const instances: TileInstance[] = [];
