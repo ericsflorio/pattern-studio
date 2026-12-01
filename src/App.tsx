@@ -50,6 +50,40 @@ const StudioWorkspace: React.FC = () => {
     return () => clearTimeout(t);
   }, [toastMsg]);
 
+  // Connect silent desktop server lifecycle heartbeat when launched via Launch_PatternStudio
+  useEffect(() => {
+    const isDev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV;
+    if (isDev) return;
+    let source: EventSource | null = null;
+    let cancelled = false;
+
+    const connect = async () => {
+      try {
+        const res = await fetch('/__app-ping', { cache: 'no-store' });
+        if (cancelled || res.headers.get('x-pattern-studio-desktop') !== '1') return;
+        source = new EventSource('/__app-heartbeat');
+      } catch {
+        // Standalone web hosting without desktop server; nothing to track
+      }
+    };
+
+    const handleBeforeUnload = () => {
+      source?.close();
+      source = null;
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/__app-close');
+      }
+    };
+
+    void connect();
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      source?.close();
+    };
+  }, []);
+
   // Restore last autosave draft from IndexedDB on initial startup
   useEffect(() => {
     let cancelled = false;

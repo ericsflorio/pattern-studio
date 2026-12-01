@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   ESCHER_PRESETS_META,
+  hasAnyMovableEscherVertex,
   type EscherPresetGroup,
 } from '../engine/escherEngine.ts';
 import { BASE_GRID_META } from '../engine/gridEngine.ts';
@@ -409,12 +410,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <RotateCcw size={12} />
                   <span>Retas</span>
                 </button>
+                {hasAnyMovableEscherVertex(config.escherPreset) && (
+                  <button
+                    className="btn btn-xs"
+                    disabled={!config.escherVertices?.[config.escherPreset]}
+                    onClick={() => dispatch({ type: 'RESET_ESCHER_VERTICES' })}
+                    title="Restaurar posição original dos vértices do polígono"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Vértices</span>
+                  </button>
+                )}
               </div>
               <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.4 }}>
-                Arraste os pontos/alças das arestas sólidas coloridas ou clique na curva
-                para adicionar nós. Você pode trocar para <strong>Caneta (P)</strong>,{' '}
-                <strong>Mão Livre (B)</strong> ou <strong>Primitivas</strong> para
-                desenhar olhos e detalhes dentro do molde!
+                Arraste os nós/alças livremente ou os losangos dourados (◇) para
+                deformar a geometria base do tile. Use os botões flutuantes no topo
+                para escolher o modo de cada nó (Quina, Livre, Simétrico, Alinhado,
+                Auto) ou puxe a alça pontilhada de qualquer vértice!
               </div>
             </div>
 

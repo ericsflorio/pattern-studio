@@ -2,15 +2,24 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createLayerId,
   fitFreehandToBezier,
+  getAnchorMode,
+  getGhostHandleOffset,
   getLayerLocalBounds,
   getLayerTransformMatrix,
   hitTestBezierSegment,
   hitTestLayer,
+  insertNodeOnAnchors,
   recenterPathLayer,
+  recomputeAutoSmoothAnchors,
+  setAnchorMode,
   splitBezierSegment,
+  updateAnchorHandle,
 } from '../engine/bezierUtils.ts';
 import { renderPatternCanvas } from '../engine/canvasRenderer.ts';
 import {
+  getDefaultEscherNormVertices,
+  hasAnyMovableEscherVertex,
+  moveEscherVertex,
   slotToNormalizedDelta,
   slotToNormalizedPoint,
 } from '../engine/escherEngine.ts';
@@ -28,9 +37,11 @@ import { usePatternStore } from '../store/usePatternStore.ts';
 import type {
   ActiveTool,
   BezierAnchor,
+  BezierNodeMode,
   BitmapLayer,
   Bounds2D,
   EscherEdgeGuide,
+  EscherPresetId,
   PathLayer,
   PatternLayer,
   PrimitiveKind,
@@ -150,6 +161,13 @@ type DragMode =
       anchorIndex: number;
       which: 'in' | 'out';
       normAnchors: BezierAnchor[];
+    }
+  | {
+      kind: 'escher-vertex';
+      preset: EscherPresetId;
+      slotId: string;
+      vertexIndex: number;
+      startNormVerts: Vec2[];
     };
 
 /** Snaps a slot-local point to the slot's center, vertices, or edge midpoints. */
@@ -189,8 +207,21 @@ function guideToNormalizedAnchors(guide: EscherEdgeGuide): BezierAnchor[] {
     inHandle: slotToNormalizedDelta(guide.start, guide.end, a.inHandle),
     outHandle: slotToNormalizedDelta(guide.start, guide.end, a.outHandle),
     symmetric: a.symmetric,
+    mode: a.mode,
   }));
 }
+
+const NODE_MODE_OPTIONS: ReadonlyArray<{
+  mode: BezierNodeMode;
+  label: string;
+  hint: string;
+}> = [
+  { mode: 'auto-corner', label: 'Quina', hint: 'Quebrado Automático: quina seca sem alças' },
+  { mode: 'free', label: 'Livre', hint: 'Quebrado Assimétrico: alças com ângulo e tamanho independentes' },
+  { mode: 'smooth-symmetric', label: 'Simétrico', hint: 'Suave Simétrico: alças alinhadas com mesmo comprimento' },
+  { mode: 'smooth-aligned', label: 'Alinhado', hint: 'Suave Assimétrico: alças na mesma direção, tamanhos livres' },
+  { mode: 'auto-smooth', label: 'Auto', hint: 'Suave Automático: curvatura calculada pelos vizinhos' },
+];
 
 export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   tiling,
@@ -415,7 +446,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               dispatch({
                 type: 'UPDATE_ESCHER_EDGE',
                 curveKey: guide.curveKey,
-                anchors: norm.filter((_, i) => i !== idx),
+                anchors: recomputeAutoSmoothAnchors(
+                  norm.filter((_, i) => i !== idx),
+                  false
+                ),
               });
               dispatch({ type: 'SELECT_ESCHER_NODE', node: null });
               return;
@@ -429,8 +463,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           selectedLayer.anchors.length > 2
         ) {
           e.preventDefault();
-          const nextAnchors = selectedLayer.anchors.filter(
-            (_, i) => i !== selectedAnchorIndex
+          const nextAnchors = recomputeAutoSmoothAnchors(
+            selectedLayer.anchors.filter((_, i) => i !== selectedAnchorIndex),
+            selectedLayer.closed
           );
           dispatch({
             type: 'UPDATE_LAYER',
@@ -661,56 +696,89 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const tol = 9 * invZ;
       const masterGuides = tiling.escherEdgeGuides.filter((g) => g.isMaster);
 
-      // Hit-test Master Bezier handles first
+      // Hit-test Master Bezier handles + ghost pull-stubs on selected anchor first
       for (const guide of masterGuides) {
         const primary = primaryBySlot.get(guide.slotId);
         if (!primary) continue;
         const anchors = guide.anchorsSlot;
         for (let i = 0; i < anchors.length; i++) {
           const a = anchors[i];
-          if (i > 0 && Math.hypot(a.inHandle.x, a.inHandle.y) > 0.5) {
-            const inW = applyMat(primary.transform, {
-              x: a.pos.x + a.inHandle.x,
-              y: a.pos.y + a.inHandle.y,
-            });
-            if (vecDist(worldPt, inW) <= tol) {
-              dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
-              dispatch({
-                type: 'SELECT_ESCHER_NODE',
-                node: { curveKey: guide.curveKey, anchorIndex: i },
+          const isSelected =
+            selectedEscherNode?.curveKey === guide.curveKey &&
+            selectedEscherNode.anchorIndex === i;
+
+          if (i > 0) {
+            const hasIn = Math.hypot(a.inHandle.x, a.inHandle.y) > 0.8;
+            const ghostIn =
+              !hasIn && isSelected
+                ? getGhostHandleOffset(anchors, i, 'in', false, 22 * invZ)
+                : null;
+            const handleRelIn = hasIn ? a.inHandle : ghostIn;
+            if (handleRelIn) {
+              const inW = applyMat(primary.transform, {
+                x: a.pos.x + handleRelIn.x,
+                y: a.pos.y + handleRelIn.y,
               });
-              dragRef.current = {
-                kind: 'escher-handle',
-                guide,
-                anchorIndex: i,
-                which: 'in',
-                normAnchors: guideToNormalizedAnchors(guide),
-              };
-              return;
+              if (vecDist(worldPt, inW) <= tol) {
+                dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+                dispatch({
+                  type: 'SELECT_ESCHER_NODE',
+                  node: { curveKey: guide.curveKey, anchorIndex: i },
+                });
+                const normAnchors = guideToNormalizedAnchors(guide);
+                if (!hasIn) {
+                  // Promote corner to free/aligned with initial handle at grabbed ghost location
+                  const curMode = getAnchorMode(normAnchors[i]);
+                  if (curMode === 'auto-corner') {
+                    normAnchors[i].mode = 'free';
+                  }
+                }
+                dragRef.current = {
+                  kind: 'escher-handle',
+                  guide,
+                  anchorIndex: i,
+                  which: 'in',
+                  normAnchors,
+                };
+                return;
+              }
             }
           }
-          if (
-            i < anchors.length - 1 &&
-            Math.hypot(a.outHandle.x, a.outHandle.y) > 0.5
-          ) {
-            const outW = applyMat(primary.transform, {
-              x: a.pos.x + a.outHandle.x,
-              y: a.pos.y + a.outHandle.y,
-            });
-            if (vecDist(worldPt, outW) <= tol) {
-              dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
-              dispatch({
-                type: 'SELECT_ESCHER_NODE',
-                node: { curveKey: guide.curveKey, anchorIndex: i },
+
+          if (i < anchors.length - 1) {
+            const hasOut = Math.hypot(a.outHandle.x, a.outHandle.y) > 0.8;
+            const ghostOut =
+              !hasOut && isSelected
+                ? getGhostHandleOffset(anchors, i, 'out', false, 22 * invZ)
+                : null;
+            const handleRelOut = hasOut ? a.outHandle : ghostOut;
+            if (handleRelOut) {
+              const outW = applyMat(primary.transform, {
+                x: a.pos.x + handleRelOut.x,
+                y: a.pos.y + handleRelOut.y,
               });
-              dragRef.current = {
-                kind: 'escher-handle',
-                guide,
-                anchorIndex: i,
-                which: 'out',
-                normAnchors: guideToNormalizedAnchors(guide),
-              };
-              return;
+              if (vecDist(worldPt, outW) <= tol) {
+                dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+                dispatch({
+                  type: 'SELECT_ESCHER_NODE',
+                  node: { curveKey: guide.curveKey, anchorIndex: i },
+                });
+                const normAnchors = guideToNormalizedAnchors(guide);
+                if (!hasOut) {
+                  const curMode = getAnchorMode(normAnchors[i]);
+                  if (curMode === 'auto-corner') {
+                    normAnchors[i].mode = 'free';
+                  }
+                }
+                dragRef.current = {
+                  kind: 'escher-handle',
+                  guide,
+                  anchorIndex: i,
+                  which: 'out',
+                  normAnchors,
+                };
+                return;
+              }
             }
           }
         }
@@ -740,6 +808,66 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         }
       }
 
+      // Hit-test C half-edge midpoints (selectable for handle/mode editing, pinned at u=0.5)
+      for (const guide of masterGuides) {
+        if (!guide.isHalfEdge) continue;
+        const primary = primaryBySlot.get(guide.slotId);
+        if (!primary) continue;
+        const lastIdx = guide.anchorsSlot.length - 1;
+        const pW = applyMat(primary.transform, guide.anchorsSlot[lastIdx].pos);
+        if (vecDist(worldPt, pW) <= tol) {
+          dispatch({
+            type: 'SELECT_ESCHER_NODE',
+            node: { curveKey: guide.curveKey, anchorIndex: lastIdx },
+          });
+          return;
+        }
+      }
+
+      // Hit-test base polygon vertices (movable lattice vertices + selectable endpoints)
+      if (tiling.escherVertexHandles) {
+        for (const vh of tiling.escherVertexHandles) {
+          const primary = primaryBySlot.get(vh.slotId);
+          if (!primary) continue;
+          const vW = applyMat(primary.transform, vh.posSlot);
+          if (vecDist(worldPt, vW) <= tol) {
+            // Find matching master edge endpoint so its handles & mode become active immediately
+            let matchedNode: { curveKey: string; anchorIndex: number } | null = null;
+            for (const g of masterGuides) {
+              if (g.slotId !== vh.slotId) continue;
+              if (vecDist(g.start, vh.posSlot) < 1e-2) {
+                matchedNode = { curveKey: g.curveKey, anchorIndex: 0 };
+                break;
+              }
+              if (!g.isHalfEdge && vecDist(g.end, vh.posSlot) < 1e-2) {
+                matchedNode = { curveKey: g.curveKey, anchorIndex: g.anchorsSlot.length - 1 };
+                break;
+              }
+            }
+            dispatch({ type: 'SELECT_ESCHER_NODE', node: matchedNode });
+
+            if (vh.movable) {
+              const preset = config.escherPreset;
+              const defNorm = getDefaultEscherNormVertices(preset);
+              const existing = config.escherVertices?.[preset];
+              const startNormVerts =
+                existing && existing.length === defNorm.length
+                  ? existing.map((v) => ({ ...v }))
+                  : defNorm;
+              dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+              dragRef.current = {
+                kind: 'escher-vertex',
+                preset,
+                slotId: vh.slotId,
+                vertexIndex: vh.vertexIndex,
+                startNormVerts,
+              };
+            }
+            return;
+          }
+        }
+      }
+
       // Hit-test clicking on a Master edge curve segment to insert a new control point
       for (const guide of masterGuides) {
         const slotPt = worldToSlot(worldPt, guide.slotId);
@@ -751,14 +879,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         );
         if (segHit) {
           const norm = guideToNormalizedAnchors(guide);
-          const nextNorm = splitBezierSegment(
-            norm,
-            false,
-            segHit.segmentIndex,
-            segHit.t
+          const nextNorm = recomputeAutoSmoothAnchors(
+            splitBezierSegment(norm, false, segHit.segmentIndex, segHit.t),
+            false
           );
           const insertedIdx = segHit.segmentIndex + 1;
-          // Give inserted node small smooth handles if it came out flat
+          // Ensure visible smooth handles if inserted along a straight line
           const inserted = nextNorm[insertedIdx];
           if (
             Math.hypot(inserted.inHandle.x, inserted.inHandle.y) < 0.01 &&
@@ -767,6 +893,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             inserted.inHandle = { x: -0.08, y: 0 };
             inserted.outHandle = { x: 0.08, y: 0 };
             inserted.symmetric = true;
+            inserted.mode = 'smooth-symmetric';
           }
           dispatch({
             type: 'UPDATE_ESCHER_EDGE',
@@ -862,14 +989,28 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
           for (let i = 0; i < selectedLayer.anchors.length; i++) {
             const a = selectedLayer.anchors[i];
+            const pW = applyMat(slotToWorldMat, a.pos);
             const inW = applyMat(slotToWorldMat, {
               x: a.pos.x + a.inHandle.x,
               y: a.pos.y + a.inHandle.y,
             });
-            if (
-              Math.hypot(a.inHandle.x, a.inHandle.y) > 0.5 &&
-              vecDist(worldPt, inW) <= tol
-            ) {
+            const hasIn = Math.hypot(inW.x - pW.x, inW.y - pW.y) > 0.8 * invZ;
+            const ghostIn =
+              !hasIn && i === selectedAnchorIndex
+                ? getGhostHandleOffset(
+                    selectedLayer.anchors,
+                    i,
+                    'in',
+                    selectedLayer.closed,
+                    22 * invZ
+                  )
+                : null;
+            const inTestW = hasIn
+              ? inW
+              : ghostIn
+              ? applyMat(slotToWorldMat, { x: a.pos.x + ghostIn.x, y: a.pos.y + ghostIn.y })
+              : null;
+            if (inTestW && vecDist(worldPt, inTestW) <= tol) {
               dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
               dispatch({ type: 'SELECT_ANCHOR', index: i });
               dragRef.current = {
@@ -881,14 +1022,28 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               };
               return;
             }
+
             const outW = applyMat(slotToWorldMat, {
               x: a.pos.x + a.outHandle.x,
               y: a.pos.y + a.outHandle.y,
             });
-            if (
-              Math.hypot(a.outHandle.x, a.outHandle.y) > 0.5 &&
-              vecDist(worldPt, outW) <= tol
-            ) {
+            const hasOut = Math.hypot(outW.x - pW.x, outW.y - pW.y) > 0.8 * invZ;
+            const ghostOut =
+              !hasOut && i === selectedAnchorIndex
+                ? getGhostHandleOffset(
+                    selectedLayer.anchors,
+                    i,
+                    'out',
+                    selectedLayer.closed,
+                    22 * invZ
+                  )
+                : null;
+            const outTestW = hasOut
+              ? outW
+              : ghostOut
+              ? applyMat(slotToWorldMat, { x: a.pos.x + ghostOut.x, y: a.pos.y + ghostOut.y })
+              : null;
+            if (outTestW && vecDist(worldPt, outTestW) <= tol) {
               dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
               dispatch({ type: 'SELECT_ANCHOR', index: i });
               dragRef.current = {
@@ -927,11 +1082,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               8 * invZ
             );
             if (segHit) {
-              const nextAnchors = splitBezierSegment(
-                selectedLayer.anchors,
-                selectedLayer.closed,
-                segHit.segmentIndex,
-                segHit.t
+              const nextAnchors = recomputeAutoSmoothAnchors(
+                splitBezierSegment(
+                  selectedLayer.anchors,
+                  selectedLayer.closed,
+                  segHit.segmentIndex,
+                  segHit.t
+                ),
+                selectedLayer.closed
               );
               dispatch({
                 type: 'UPDATE_LAYER',
@@ -1059,14 +1217,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (drag.kind === 'escher-anchor') {
       const slotPt = worldToSlot(worldPt, drag.guide.slotId);
       const normPt = slotToNormalizedPoint(drag.guide.start, drag.guide.end, slotPt);
-      const maxU = drag.guide.isHalfEdge ? 0.48 : 0.96;
-      const clampedPos = {
-        x: Math.max(0.04, Math.min(maxU, normPt.x)),
-        y: Math.max(-0.42, Math.min(0.42, normPt.y)),
-      };
-      const nextNorm = drag.normAnchors.map((a, i) =>
-        i === drag.anchorIndex ? { ...a, pos: clampedPos } : a
+      const moved = drag.normAnchors.map((a, i) =>
+        i === drag.anchorIndex ? { ...a, pos: { x: normPt.x, y: normPt.y } } : a
       );
+      const nextNorm = recomputeAutoSmoothAnchors(moved, false);
       dispatch({
         type: 'UPDATE_ESCHER_EDGE_TRANSIENT',
         curveKey: drag.guide.curveKey,
@@ -1080,34 +1234,39 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const normPt = slotToNormalizedPoint(drag.guide.start, drag.guide.end, slotPt);
       const anchor = drag.normAnchors[drag.anchorIndex];
       const delta = {
-        x: Math.max(-0.4, Math.min(0.4, normPt.x - anchor.pos.x)),
-        y: Math.max(-0.4, Math.min(0.4, normPt.y - anchor.pos.y)),
+        x: normPt.x - anchor.pos.x,
+        y: normPt.y - anchor.pos.y,
       };
-      const isInterior =
-        drag.anchorIndex > 0 && drag.anchorIndex < drag.normAnchors.length - 1;
-      const keepSym = isInterior && anchor.symmetric && !e.altKey;
-
-      const nextNorm = drag.normAnchors.map((a, i) => {
-        if (i !== drag.anchorIndex) return a;
-        if (drag.which === 'out') {
-          return {
-            ...a,
-            symmetric: keepSym,
-            outHandle: delta,
-            inHandle: keepSym ? { x: -delta.x, y: -delta.y } : a.inHandle,
-          };
-        }
-        return {
-          ...a,
-          symmetric: keepSym,
-          inHandle: delta,
-          outHandle: keepSym ? { x: -delta.x, y: -delta.y } : a.outHandle,
-        };
-      });
+      const nextNorm = updateAnchorHandle(
+        drag.normAnchors,
+        drag.anchorIndex,
+        drag.which,
+        delta,
+        e.altKey,
+        false
+      );
       dispatch({
         type: 'UPDATE_ESCHER_EDGE_TRANSIENT',
         curveKey: drag.guide.curveKey,
         anchors: nextNorm,
+      });
+      return;
+    }
+
+    if (drag.kind === 'escher-vertex') {
+      const slotPt = worldToSlot(worldPt, drag.slotId);
+      const unitScale = Math.max(60, config.tileSize);
+      const targetNorm = { x: slotPt.x / unitScale, y: slotPt.y / unitScale };
+      const nextVerts = moveEscherVertex(
+        drag.preset,
+        drag.startNormVerts,
+        drag.vertexIndex,
+        targetNorm
+      );
+      dispatch({
+        type: 'UPDATE_ESCHER_VERTICES_TRANSIENT',
+        preset: drag.preset,
+        vertices: nextVerts,
       });
       return;
     }
@@ -1299,8 +1458,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const invLayer = matInvert(getLayerTransformMatrix(selectedLayer.transform));
       if (!invLayer) return;
       const localPos = applyMat(invLayer, snapped.point);
-      const nextAnchors = selectedLayer.anchors.map((a, i) =>
+      const movedAnchors = selectedLayer.anchors.map((a, i) =>
         i === drag.anchorIndex ? { ...a, pos: localPos } : a
+      );
+      const nextAnchors = recomputeAutoSmoothAnchors(
+        movedAnchors,
+        selectedLayer.closed
       );
       dispatch({
         type: 'UPDATE_LAYER_TRANSIENT',
@@ -1315,25 +1478,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (!invLayer) return;
       const slotPt = worldToSlot(worldPt, drag.slotId);
       const localPt = applyMat(invLayer, slotPt);
-      const nextAnchors = selectedLayer.anchors.map((a, i) => {
-        if (i !== drag.anchorIndex) return a;
-        const delta = { x: localPt.x - a.pos.x, y: localPt.y - a.pos.y };
-        const keepSym = a.symmetric && !e.altKey;
-        if (drag.which === 'out') {
-          return {
-            ...a,
-            symmetric: keepSym,
-            outHandle: delta,
-            inHandle: keepSym ? { x: -delta.x, y: -delta.y } : a.inHandle,
-          };
-        }
-        return {
-          ...a,
-          symmetric: keepSym,
-          inHandle: delta,
-          outHandle: keepSym ? { x: -delta.x, y: -delta.y } : a.outHandle,
-        };
-      });
+      const targetAnchor = selectedLayer.anchors[drag.anchorIndex];
+      if (!targetAnchor) return;
+      const delta = {
+        x: localPt.x - targetAnchor.pos.x,
+        y: localPt.y - targetAnchor.pos.y,
+      };
+      const nextAnchors = updateAnchorHandle(
+        selectedLayer.anchors,
+        drag.anchorIndex,
+        drag.which,
+        delta,
+        e.altKey,
+        selectedLayer.closed
+      );
       dispatch({
         type: 'UPDATE_LAYER_TRANSIENT',
         layerId: selectedLayer.id,
@@ -1486,28 +1644,29 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     const worldPt = screenToWorld(e.clientX, e.clientY);
 
-    // Double-click interior Escher anchor toggles smooth <-> sharp corner
+    // Double-click Escher anchor toggles smooth-symmetric <-> auto-corner
     if (activeTool === 'escher' && tiling.escherEdgeGuides) {
       const tol = 9 / Math.max(0.2, camera.zoom);
       for (const guide of tiling.escherEdgeGuides) {
         if (!guide.isMaster) continue;
         const primary = primaryBySlot.get(guide.slotId);
         if (!primary) continue;
-        for (let i = 1; i < guide.anchorsSlot.length - 1; i++) {
+        for (let i = 0; i < guide.anchorsSlot.length; i++) {
           const pW = applyMat(primary.transform, guide.anchorsSlot[i].pos);
           if (vecDist(worldPt, pW) <= tol) {
             const norm = guideToNormalizedAnchors(guide);
-            const cur = norm[i];
-            const isSharp =
-              Math.hypot(cur.inHandle.x, cur.inHandle.y) < 0.01 &&
-              Math.hypot(cur.outHandle.x, cur.outHandle.y) < 0.01;
-            norm[i] = isSharp
-              ? { ...cur, inHandle: { x: -0.1, y: 0 }, outHandle: { x: 0.1, y: 0 }, symmetric: true }
-              : { ...cur, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false };
+            const curMode = getAnchorMode(norm[i]);
+            const nextMode: BezierNodeMode =
+              curMode === 'auto-corner' ? 'smooth-symmetric' : 'auto-corner';
+            const updated = setAnchorMode(norm, i, nextMode, false);
             dispatch({
               type: 'UPDATE_ESCHER_EDGE',
               curveKey: guide.curveKey,
-              anchors: norm,
+              anchors: updated,
+            });
+            dispatch({
+              type: 'SELECT_ESCHER_NODE',
+              node: { curveKey: guide.curveKey, anchorIndex: i },
             });
             return;
           }
@@ -1526,31 +1685,21 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         for (let i = 0; i < selectedLayer.anchors.length; i++) {
           const a = selectedLayer.anchors[i];
           if (vecDist(worldPt, applyMat(slotToWorldMat, a.pos)) <= tol) {
-            const isCurrentlySharp =
-              Math.hypot(a.inHandle.x, a.inHandle.y) < 1 &&
-              Math.hypot(a.outHandle.x, a.outHandle.y) < 1;
-            const nextAnchors = selectedLayer.anchors.map((pt, idx) => {
-              if (idx !== i) return pt;
-              if (isCurrentlySharp) {
-                return {
-                  ...pt,
-                  inHandle: { x: -18, y: 0 },
-                  outHandle: { x: 18, y: 0 },
-                  symmetric: true,
-                };
-              }
-              return {
-                ...pt,
-                inHandle: { x: 0, y: 0 },
-                outHandle: { x: 0, y: 0 },
-                symmetric: false,
-              };
-            });
+            const curMode = getAnchorMode(a);
+            const nextMode: BezierNodeMode =
+              curMode === 'auto-corner' ? 'smooth-symmetric' : 'auto-corner';
+            const nextAnchors = setAnchorMode(
+              selectedLayer.anchors,
+              i,
+              nextMode,
+              selectedLayer.closed
+            );
             dispatch({
               type: 'UPDATE_LAYER',
               layerId: selectedLayer.id,
               patch: { anchors: nextAnchors },
             });
+            dispatch({ type: 'SELECT_ANCHOR', index: i });
             return;
           }
         }
@@ -1636,6 +1785,131 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const activeSlot = tiling.slots.find((s) => s.id === selectedSlotId) ?? tiling.slots[0];
+
+  const selectedEscherGuide = useMemo(() => {
+    if (!tiling.escherEdgeGuides) return null;
+    if (selectedEscherNode) {
+      const match = tiling.escherEdgeGuides.find(
+        (g) => g.isMaster && g.curveKey === selectedEscherNode.curveKey
+      );
+      if (match) return match;
+    }
+    return tiling.escherEdgeGuides.find((g) => g.isMaster) ?? null;
+  }, [tiling.escherEdgeGuides, selectedEscherNode]);
+
+  const activeEscherMode = useMemo<BezierNodeMode | null>(() => {
+    if (!selectedEscherNode || !selectedEscherGuide) return null;
+    const norm = guideToNormalizedAnchors(selectedEscherGuide);
+    const a = norm[selectedEscherNode.anchorIndex];
+    return a ? getAnchorMode(a) : null;
+  }, [selectedEscherNode, selectedEscherGuide]);
+
+  const canDeleteEscherNode = Boolean(
+    selectedEscherNode &&
+      selectedEscherGuide &&
+      selectedEscherGuide.anchorsSlot.length > 2 &&
+      selectedEscherNode.anchorIndex > 0 &&
+      selectedEscherNode.anchorIndex < selectedEscherGuide.anchorsSlot.length - 1
+  );
+
+  const handleEscherSetMode = (mode: BezierNodeMode) => {
+    if (!selectedEscherNode || !selectedEscherGuide) return;
+    const norm = guideToNormalizedAnchors(selectedEscherGuide);
+    const updated = setAnchorMode(norm, selectedEscherNode.anchorIndex, mode, false);
+    dispatch({
+      type: 'UPDATE_ESCHER_EDGE',
+      curveKey: selectedEscherGuide.curveKey,
+      anchors: updated,
+    });
+  };
+
+  const handleEscherAddNode = () => {
+    if (!selectedEscherGuide) return;
+    const norm = guideToNormalizedAnchors(selectedEscherGuide);
+    const selIdx =
+      selectedEscherNode?.curveKey === selectedEscherGuide.curveKey
+        ? selectedEscherNode.anchorIndex
+        : null;
+    const res = insertNodeOnAnchors(norm, selIdx, false);
+    dispatch({
+      type: 'UPDATE_ESCHER_EDGE',
+      curveKey: selectedEscherGuide.curveKey,
+      anchors: res.anchors,
+    });
+    dispatch({
+      type: 'SELECT_ESCHER_NODE',
+      node: { curveKey: selectedEscherGuide.curveKey, anchorIndex: res.insertedIndex },
+    });
+  };
+
+  const handleEscherDeleteNode = () => {
+    if (!canDeleteEscherNode || !selectedEscherNode || !selectedEscherGuide) return;
+    const norm = guideToNormalizedAnchors(selectedEscherGuide);
+    const filtered = norm.filter((_, i) => i !== selectedEscherNode.anchorIndex);
+    const updated = recomputeAutoSmoothAnchors(filtered, false);
+    dispatch({
+      type: 'UPDATE_ESCHER_EDGE',
+      curveKey: selectedEscherGuide.curveKey,
+      anchors: updated,
+    });
+    dispatch({ type: 'SELECT_ESCHER_NODE', node: null });
+  };
+
+  const selectedPathLayer = selectedLayer?.kind === 'path' ? selectedLayer : null;
+  const activeLayerNodeMode = useMemo<BezierNodeMode | null>(() => {
+    if (!selectedPathLayer || selectedAnchorIndex === null) return null;
+    const a = selectedPathLayer.anchors[selectedAnchorIndex];
+    return a ? getAnchorMode(a) : null;
+  }, [selectedPathLayer, selectedAnchorIndex]);
+
+  const canDeleteLayerNode = Boolean(
+    selectedPathLayer &&
+      selectedAnchorIndex !== null &&
+      selectedPathLayer.anchors.length > 2
+  );
+
+  const handleLayerSetMode = (mode: BezierNodeMode) => {
+    if (!selectedPathLayer || selectedAnchorIndex === null) return;
+    const updated = setAnchorMode(
+      selectedPathLayer.anchors,
+      selectedAnchorIndex,
+      mode,
+      selectedPathLayer.closed
+    );
+    dispatch({
+      type: 'UPDATE_LAYER',
+      layerId: selectedPathLayer.id,
+      patch: { anchors: updated },
+    });
+  };
+
+  const handleLayerAddNode = () => {
+    if (!selectedPathLayer) return;
+    const res = insertNodeOnAnchors(
+      selectedPathLayer.anchors,
+      selectedAnchorIndex,
+      selectedPathLayer.closed
+    );
+    dispatch({
+      type: 'UPDATE_LAYER',
+      layerId: selectedPathLayer.id,
+      patch: { anchors: res.anchors },
+    });
+    dispatch({ type: 'SELECT_ANCHOR', index: res.insertedIndex });
+  };
+
+  const handleLayerDeleteNode = () => {
+    if (!canDeleteLayerNode || !selectedPathLayer || selectedAnchorIndex === null) return;
+    const filtered = selectedPathLayer.anchors.filter((_, i) => i !== selectedAnchorIndex);
+    const updated = recomputeAutoSmoothAnchors(filtered, selectedPathLayer.closed);
+    dispatch({
+      type: 'UPDATE_LAYER',
+      layerId: selectedPathLayer.id,
+      patch: { anchors: updated },
+    });
+    dispatch({ type: 'SELECT_ANCHOR', index: null });
+  };
+
   const cursorStyle =
     activeTool === 'pan' || spacePressed
       ? dragRef.current.kind === 'pan'
@@ -1696,23 +1970,93 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       )}
 
       {activeTool === 'node' && (
-        <div className="tool-floating-bar">
-          <span>
-            <strong>Editar Nós:</strong> Arraste pontos/alças •{' '}
-            <strong>Alt+Arrastar</strong> quebra simetria •{' '}
-            <strong>Clique na curva</strong> adiciona nó •{' '}
-            <strong>2x Clique no nó</strong> alterna quina/suave
-          </span>
+        <div className="tool-floating-bar node-mode-bar">
+          {selectedPathLayer ? (
+            <>
+              <span className="node-mode-label">Nó:</span>
+              {NODE_MODE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.mode}
+                  className={`btn btn-xs ${
+                    activeLayerNodeMode === opt.mode ? 'active' : ''
+                  }`}
+                  disabled={selectedAnchorIndex === null}
+                  onClick={() => handleLayerSetMode(opt.mode)}
+                  title={opt.hint}
+                >
+                  {opt.label}
+                </button>
+              ))}
+              <span className="node-mode-sep" />
+              <button
+                className="btn btn-xs"
+                onClick={handleLayerAddNode}
+                title="Inserir novo nó na curva selecionada"
+              >
+                + Nó
+              </button>
+              <button
+                className="btn btn-xs"
+                disabled={!canDeleteLayerNode}
+                onClick={handleLayerDeleteNode}
+                title="Deletar o nó selecionado (Del)"
+              >
+                - Deletar
+              </button>
+            </>
+          ) : (
+            <span>
+              <strong>Editar Nós (A):</strong> Selecione uma curva Bezier ou traço
+              para editar seus nós e modos de alça
+            </span>
+          )}
         </div>
       )}
 
       {activeTool === 'escher' && (
-        <div className="tool-floating-bar">
+        <div className="tool-floating-bar node-mode-bar">
           {config.category === 'escher' ? (
-            <span>
-              <strong>Modo Escher:</strong> Arraste nós/alças das arestas sólidas •{' '}
-              <strong>Clique na aresta</strong> adiciona nó • <strong>Del</strong> remove nó
-            </span>
+            <>
+              <span className="node-mode-label">Nó Escher:</span>
+              {NODE_MODE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.mode}
+                  className={`btn btn-xs ${
+                    activeEscherMode === opt.mode ? 'active' : ''
+                  }`}
+                  disabled={!selectedEscherNode}
+                  onClick={() => handleEscherSetMode(opt.mode)}
+                  title={opt.hint}
+                >
+                  {opt.label}
+                </button>
+              ))}
+              <span className="node-mode-sep" />
+              <button
+                className="btn btn-xs"
+                disabled={!selectedEscherGuide}
+                onClick={handleEscherAddNode}
+                title="Adicionar novo nó na aresta selecionada"
+              >
+                + Nó
+              </button>
+              <button
+                className="btn btn-xs"
+                disabled={!canDeleteEscherNode}
+                onClick={handleEscherDeleteNode}
+                title="Deletar o nó interior selecionado (Del)"
+              >
+                - Deletar
+              </button>
+              {hasAnyMovableEscherVertex(config.escherPreset) && (
+                <>
+                  <span className="node-mode-sep" />
+                  <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                    ◇ Arraste vértices
+                  </span>
+                </>
+              )}
+            </>
           ) : (
             <span>
               <strong>Modo Escher:</strong> Abra a aba <strong>Escher</strong> à direita

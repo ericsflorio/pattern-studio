@@ -7,14 +7,22 @@ import { INITIAL_PATTERN_CONFIG } from '../src/store/usePatternStore.ts';
 import {
   evalCubicBezier,
   fitFreehandToBezier,
+  getAnchorMode,
   hitTestLayer,
+  insertNodeOnAnchors,
+  recomputeAutoSmoothAnchors,
   sampleBezierPoints,
+  setAnchorMode,
   splitBezierSegment,
+  updateAnchorHandle,
 } from '../src/engine/bezierUtils.ts';
 import {
   ESCHER_PRESETS_META,
   createDefaultEscherCurve,
+  getDefaultEscherNormVertices,
   getEscherMasterEdges,
+  isEscherVertexMovable,
+  moveEscherVertex,
 } from '../src/engine/escherEngine.ts';
 import {
   computeMinimalRectangularRepeat,
@@ -457,6 +465,107 @@ try {
 }
 assert(invalidThrew, 'parseProjectFromJson should reject unknown format');
 console.log('OK   Phase 5 Portable .pattern.json round-trip & merge checks passed');
+
+// 8. Movable Escher Vertices, Unbounded Curves & 5-Mode Bezier Checks
+const movableVertexTests: Array<{
+  preset: PatternConfig['escherPreset'];
+  vertexIndex: number;
+  delta: Vec2;
+}> = [
+  { preset: 'escher-sq-t', vertexIndex: 1, delta: { x: 0.14, y: -0.09 } },
+  { preset: 'escher-sq-g', vertexIndex: 0, delta: { x: -0.11, y: -0.08 } },
+  { preset: 'escher-sq-gg', vertexIndex: 2, delta: { x: 0.16, y: 0.12 } },
+  { preset: 'escher-sq-c', vertexIndex: 1, delta: { x: 0.18, y: 0.09 } },
+  { preset: 'escher-hex-c3', vertexIndex: 1, delta: { x: 0.12, y: 0.08 } },
+  { preset: 'escher-hex-t', vertexIndex: 2, delta: { x: 0.11, y: 0.1 } },
+  { preset: 'escher-multi-488', vertexIndex: 1, delta: { x: 0.08, y: 0.07 } },
+];
+
+for (const vt of movableVertexTests) {
+  assert(isEscherVertexMovable(vt.preset, vt.vertexIndex), `${vt.preset} v${vt.vertexIndex} should be movable`);
+  const baseVerts = getDefaultEscherNormVertices(vt.preset);
+  const target = {
+    x: baseVerts[vt.vertexIndex].x + vt.delta.x,
+    y: baseVerts[vt.vertexIndex].y + vt.delta.y,
+  };
+  const movedVerts = moveEscherVertex(vt.preset, baseVerts, vt.vertexIndex, target);
+  const cfg: PatternConfig = {
+    ...INITIAL_PATTERN_CONFIG,
+    category: 'escher',
+    escherPreset: vt.preset,
+    escherVertices: { [vt.preset]: movedVerts },
+  };
+  const res = verifyCommonResult(`MovedEscher[${vt.preset}]`, cfg);
+  assert(
+    (res.escherVertexHandles?.length ?? 0) >= 3,
+    `MovedEscher[${vt.preset}]: missing escherVertexHandles`
+  );
+  const cellArea = Math.abs(res.basisU!.x * res.basisV!.y - res.basisU!.y * res.basisV!.x);
+  const sMap = new Map(res.slots.map((s) => [s.id, s]));
+  const sumArea = res.unitCellPlacements!.reduce(
+    (acc, p) => acc + polygonArea(applyMatToPolygon(p.transform, sMap.get(p.slotId)!.polygon)),
+    0
+  );
+  const ratio = sumArea / cellArea;
+  assert(
+    Math.abs(ratio - 1) < 2e-3,
+    `MovedEscher[${vt.preset}]: areaRatio=${ratio.toFixed(6)} !== 1.0`
+  );
+}
+
+// Verify unbounded Escher curve (outside old [0.04..0.96] & ±0.42 clamps) still conserves area 1.0
+const unboundedCfg: PatternConfig = {
+  ...INITIAL_PATTERN_CONFIG,
+  category: 'escher',
+  escherPreset: 'escher-sq-t',
+  escherEdgeCurves: {
+    'escher-sq-t:e0': [
+      { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0.65, y: -0.55 }, symmetric: false, mode: 'free' },
+      { pos: { x: -0.35, y: 0.78 }, inHandle: { x: -0.25, y: -0.2 }, outHandle: { x: 0.35, y: 0.2 }, symmetric: false, mode: 'smooth-aligned' },
+      { pos: { x: 1, y: 0 }, inHandle: { x: -0.5, y: 0.5 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'free' },
+    ],
+  },
+};
+const unboundedRes = verifyCommonResult('EscherUnbounded', unboundedCfg);
+const ubCellArea = Math.abs(
+  unboundedRes.basisU!.x * unboundedRes.basisV!.y - unboundedRes.basisU!.y * unboundedRes.basisV!.x
+);
+const ubSumArea = polygonArea(unboundedRes.slots[0].polygon);
+assert(
+  Math.abs(ubSumArea / ubCellArea - 1) < 2e-3,
+  `EscherUnbounded: areaRatio=${(ubSumArea / ubCellArea).toFixed(6)} !== 1.0`
+);
+
+// Verify all 5 BezierNodeMode behaviors
+let modeAnchors: BezierAnchor[] = [
+  { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'auto-corner' },
+  { pos: { x: 50, y: -40 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'auto-corner' },
+  { pos: { x: 100, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'auto-corner' },
+];
+modeAnchors = setAnchorMode(modeAnchors, 1, 'smooth-symmetric', false);
+assert(getAnchorMode(modeAnchors[1]) === 'smooth-symmetric', 'Should become smooth-symmetric');
+assert(
+  Math.abs(modeAnchors[1].inHandle.x + modeAnchors[1].outHandle.x) < 1e-4 &&
+    Math.hypot(modeAnchors[1].outHandle.x, modeAnchors[1].outHandle.y) > 5,
+  'smooth-symmetric should create equal opposite handles'
+);
+modeAnchors = setAnchorMode(modeAnchors, 1, 'smooth-aligned', false);
+modeAnchors = updateAnchorHandle(modeAnchors, 1, 'out', { x: 30, y: 0 }, false, false);
+assert(
+  Math.abs(modeAnchors[1].inHandle.x) > 0 && Math.abs(modeAnchors[1].outHandle.x - 30) < 1e-4,
+  'smooth-aligned should preserve opposite handle length while aligning direction'
+);
+modeAnchors = setAnchorMode(modeAnchors, 1, 'auto-smooth', false);
+const autoBefore = { ...modeAnchors[1].outHandle };
+modeAnchors[2].pos = { x: 120, y: -60 };
+modeAnchors = recomputeAutoSmoothAnchors(modeAnchors, false);
+assert(
+  vecDist(autoBefore, modeAnchors[1].outHandle) > 1,
+  'auto-smooth should update tangent when neighbor moves'
+);
+const inserted = insertNodeOnAnchors(modeAnchors, 0, false);
+assert(inserted.anchors.length === 4 && inserted.insertedIndex === 1, 'insertNodeOnAnchors failed');
+console.log('OK   Movable Escher vertices (7 presets), Unbounded curves & 5 Bezier node modes passed');
 
 if (failures > 0) {
   throw new Error(`Verification FAILED with ${failures} error(s).`);

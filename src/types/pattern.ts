@@ -187,6 +187,14 @@ export type PrimitiveKind =
   | 'star'
   | 'line';
 
+/** Supported handle behavior modes for cubic Bezier anchor points. */
+export type BezierNodeMode =
+  | 'auto-corner'
+  | 'free'
+  | 'smooth-symmetric'
+  | 'smooth-aligned'
+  | 'auto-smooth';
+
 /**
  * A single cubic Bezier anchor point.
  * `inHandle` and `outHandle` are stored as offsets RELATIVE to `pos`.
@@ -197,6 +205,16 @@ export interface BezierAnchor {
   outHandle: Vec2;
   /** When true, dragging one handle mirrors the opposite handle smoothly. */
   symmetric: boolean;
+  /** Explicit handle mode controlling corner/tangent behavior (optional for legacy saves). */
+  mode?: BezierNodeMode;
+}
+
+/** Draggable base-polygon vertex handle exposed in Escher Mode. */
+export interface EscherVertexHandle {
+  slotId: string;
+  vertexIndex: number;
+  posSlot: Vec2;
+  movable: boolean;
 }
 
 /** Local transform of a layer inside its owning TileSlot coordinate space. */
@@ -278,6 +296,11 @@ export interface PatternConfig {
    * keyed by `${presetId}:${edgeId}`.
    */
   escherEdgeCurves: Record<string, BezierAnchor[]>;
+  /**
+   * Base polygon vertices for movable Escher presets normalized by `tileSize`,
+   * keyed by preset ID.
+   */
+  escherVertices?: Partial<Record<EscherPresetId, Vec2[]>>;
 
   /** Base size / scale of the tile in world pixels (default 160). */
   tileSize: number;
@@ -366,6 +389,8 @@ export interface TilingResult {
   intraTileTransforms?: Mat2D[];
   /** Phase 3: Escher master/partner edge guides on primary tiles. */
   escherEdgeGuides?: EscherEdgeGuide[];
+  /** Movable/fixed base-polygon vertex handles on the primary Escher tile. */
+  escherVertexHandles?: EscherVertexHandle[];
   /** Human-readable info badge about the active tiling. */
   description?: string;
 }

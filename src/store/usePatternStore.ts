@@ -15,6 +15,7 @@ import type {
   PatternConfig,
   PatternLayer,
   TileMatrixCell,
+  Vec2,
   ViewSettings,
 } from '../types/pattern.ts';
 
@@ -64,6 +65,7 @@ export const INITIAL_PATTERN_CONFIG: PatternConfig = {
   multiPolygonPreset: 'arch-4-8-8',
   escherPreset: 'escher-hex-c3',
   escherEdgeCurves: {},
+  escherVertices: {},
   tileSize: 160,
   aspectRatio: 1,
   brickOffset: 0.5,
@@ -170,6 +172,9 @@ type Action =
   | { type: 'DELETE_SWATCH'; id: string }
   | { type: 'UPDATE_ESCHER_EDGE'; curveKey: string; anchors: BezierAnchor[] }
   | { type: 'UPDATE_ESCHER_EDGE_TRANSIENT'; curveKey: string; anchors: BezierAnchor[] }
+  | { type: 'UPDATE_ESCHER_VERTICES'; preset: PatternConfig['escherPreset']; vertices: Vec2[] }
+  | { type: 'UPDATE_ESCHER_VERTICES_TRANSIENT'; preset: PatternConfig['escherPreset']; vertices: Vec2[] }
+  | { type: 'RESET_ESCHER_VERTICES' }
   | { type: 'RESET_ESCHER_EDGES' }
   | { type: 'RANDOMIZE_ESCHER_EDGES' }
   | { type: 'APPLY_ESCHER_PALETTE'; palette: string[]; count: 2 | 3 | 4 }
@@ -530,6 +535,36 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
           },
         },
       };
+
+    case 'UPDATE_ESCHER_VERTICES':
+      return withHistory(state, {
+        ...state.config,
+        escherVertices: {
+          ...(state.config.escherVertices ?? {}),
+          [action.preset]: action.vertices,
+        },
+      });
+
+    case 'UPDATE_ESCHER_VERTICES_TRANSIENT':
+      return {
+        ...state,
+        config: {
+          ...state.config,
+          escherVertices: {
+            ...(state.config.escherVertices ?? {}),
+            [action.preset]: action.vertices,
+          },
+        },
+      };
+
+    case 'RESET_ESCHER_VERTICES': {
+      const nextVerts = { ...(state.config.escherVertices ?? {}) };
+      delete nextVerts[state.config.escherPreset];
+      return withHistory(state, {
+        ...state.config,
+        escherVertices: nextVerts,
+      });
+    }
 
     case 'RESET_ESCHER_EDGES': {
       const masters = getEscherMasterEdges(state.config.escherPreset);

@@ -883,3 +883,24 @@ input[type='range'] {
   z-index: 80;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
 }
+
+.node-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.node-mode-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin-right: 2px;
+}
+
+.node-mode-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+  margin: 0 3px;
+}

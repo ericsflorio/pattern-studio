@@ -1,5 +1,6 @@
 import type {
   BezierAnchor,
+  BezierNodeMode,
   Bounds2D,
   ColorSwatch,
   LayerTransform,
@@ -358,11 +359,12 @@ export function splitBezierSegment(
   segmentIndex: number,
   t: number
 ): BezierAnchor[] {
-  const next = anchors.map((a) => ({
+  const next: BezierAnchor[] = anchors.map((a) => ({
     pos: { ...a.pos },
     inHandle: { ...a.inHandle },
     outHandle: { ...a.outHandle },
     symmetric: a.symmetric,
+    mode: a.mode,
   }));
 
   const i0 = segmentIndex;
@@ -393,10 +395,320 @@ export function splitBezierSegment(
     inHandle: { x: r0.x - s.x, y: r0.y - s.y },
     outHandle: { x: r1.x - s.x, y: r1.y - s.y },
     symmetric: false,
+    mode: 'smooth-aligned',
   };
 
   next.splice(i0 + 1, 0, inserted);
   return next;
+}
+
+// ---------------------------------------------------------------------------
+// 5-Mode Cubic Bezier Node Editing Helpers
+// ---------------------------------------------------------------------------
+
+/** Returns the effective BezierNodeMode for an anchor, inferring gracefully for legacy saves. */
+export function getAnchorMode(a: BezierAnchor, eps = 1e-4): BezierNodeMode {
+  if (a.mode) return a.mode;
+  const inLen = Math.hypot(a.inHandle.x, a.inHandle.y);
+  const outLen = Math.hypot(a.outHandle.x, a.outHandle.y);
+  if (inLen <= eps && outLen <= eps) return 'auto-corner';
+  if (a.symmetric) return 'smooth-symmetric';
+  return 'free';
+}
+
+function cloneAnchorList(anchors: readonly BezierAnchor[]): BezierAnchor[] {
+  return anchors.map((a) => ({
+    pos: { ...a.pos },
+    inHandle: { ...a.inHandle },
+    outHandle: { ...a.outHandle },
+    symmetric: a.symmetric,
+    mode: a.mode,
+  }));
+}
+
+/**
+ * Recomputes tangent handles for every anchor whose mode is `'auto-smooth'`
+ * using Catmull-Rom-style directions from its neighboring anchors.
+ */
+export function recomputeAutoSmoothAnchors(
+  anchors: readonly BezierAnchor[],
+  closed: boolean
+): BezierAnchor[] {
+  const n = anchors.length;
+  const out = cloneAnchorList(anchors);
+  if (n < 2) return out;
+
+  for (let i = 0; i < n; i++) {
+    if (getAnchorMode(out[i]) !== 'auto-smooth') continue;
+    const curr = out[i];
+    const hasPrev = closed || i > 0;
+    const hasNext = closed || i < n - 1;
+    const prev = out[(i - 1 + n) % n];
+    const next = out[(i + 1) % n];
+
+    if (hasPrev && hasNext) {
+      const lenIn = vecDist(curr.pos, prev.pos);
+      const lenOut = vecDist(curr.pos, next.pos);
+      const chordX = next.pos.x - prev.pos.x;
+      const chordY = next.pos.y - prev.pos.y;
+      const chordLen = Math.hypot(chordX, chordY);
+      if (chordLen > 1e-6) {
+        const tx = chordX / chordLen;
+        const ty = chordY / chordLen;
+        curr.inHandle = { x: -tx * lenIn * 0.28, y: -ty * lenIn * 0.28 };
+        curr.outHandle = { x: tx * lenOut * 0.28, y: ty * lenOut * 0.28 };
+      }
+    } else if (!hasPrev && hasNext) {
+      curr.inHandle = { x: 0, y: 0 };
+      curr.outHandle = {
+        x: (next.pos.x - curr.pos.x) * 0.28,
+        y: (next.pos.y - curr.pos.y) * 0.28,
+      };
+    } else if (hasPrev && !hasNext) {
+      curr.inHandle = {
+        x: (prev.pos.x - curr.pos.x) * 0.28,
+        y: (prev.pos.y - curr.pos.y) * 0.28,
+      };
+      curr.outHandle = { x: 0, y: 0 };
+    }
+    curr.symmetric = false;
+  }
+
+  return out;
+}
+
+/**
+ * Switches anchor `index` to the requested `BezierNodeMode`, aligning or generating
+ * visible handles as needed so handles can always be pulled out of sharp corners/vertices.
+ */
+export function setAnchorMode(
+  anchors: readonly BezierAnchor[],
+  index: number,
+  mode: BezierNodeMode,
+  closed: boolean
+): BezierAnchor[] {
+  const n = anchors.length;
+  if (index < 0 || index >= n) return cloneAnchorList(anchors);
+
+  const out = cloneAnchorList(anchors);
+  const curr = out[index];
+  curr.mode = mode;
+  curr.symmetric = mode === 'smooth-symmetric';
+
+  if (mode === 'auto-corner') {
+    curr.inHandle = { x: 0, y: 0 };
+    curr.outHandle = { x: 0, y: 0 };
+    return recomputeAutoSmoothAnchors(out, closed);
+  }
+
+  if (mode === 'auto-smooth') {
+    return recomputeAutoSmoothAnchors(out, closed);
+  }
+
+  const hasPrev = closed || index > 0;
+  const hasNext = closed || index < n - 1;
+  const prev = hasPrev ? out[(index - 1 + n) % n] : null;
+  const next = hasNext ? out[(index + 1) % n] : null;
+
+  let dirX = 1;
+  let dirY = 0;
+  if (prev && next) {
+    const cx = next.pos.x - prev.pos.x;
+    const cy = next.pos.y - prev.pos.y;
+    const cl = Math.hypot(cx, cy);
+    if (cl > 1e-6) {
+      dirX = cx / cl;
+      dirY = cy / cl;
+    }
+  } else if (next) {
+    const cx = next.pos.x - curr.pos.x;
+    const cy = next.pos.y - curr.pos.y;
+    const cl = Math.hypot(cx, cy);
+    if (cl > 1e-6) {
+      dirX = cx / cl;
+      dirY = cy / cl;
+    }
+  } else if (prev) {
+    const cx = curr.pos.x - prev.pos.x;
+    const cy = curr.pos.y - prev.pos.y;
+    const cl = Math.hypot(cx, cy);
+    if (cl > 1e-6) {
+      dirX = cx / cl;
+      dirY = cy / cl;
+    }
+  }
+
+  const inLen = Math.hypot(curr.inHandle.x, curr.inHandle.y);
+  const outLen = Math.hypot(curr.outHandle.x, curr.outHandle.y);
+  const defaultIn = prev ? Math.max(0.08, vecDist(curr.pos, prev.pos) * 0.25) : 0;
+  const defaultOut = next ? Math.max(0.08, vecDist(curr.pos, next.pos) * 0.25) : 0;
+
+  if (mode === 'free') {
+    if (hasPrev && inLen < 1e-4) {
+      curr.inHandle = { x: -dirX * defaultIn, y: -dirY * defaultIn };
+    }
+    if (hasNext && outLen < 1e-4) {
+      curr.outHandle = { x: dirX * defaultOut, y: dirY * defaultOut };
+    }
+    return out;
+  }
+
+  // Smooth Symmetric or Smooth Aligned: pick a shared tangent direction
+  let tx = dirX;
+  let ty = dirY;
+  if (outLen > 1e-4) {
+    tx = curr.outHandle.x / outLen;
+    ty = curr.outHandle.y / outLen;
+  } else if (inLen > 1e-4) {
+    tx = -curr.inHandle.x / inLen;
+    ty = -curr.inHandle.y / inLen;
+  }
+
+  if (mode === 'smooth-symmetric') {
+    const sharedLen =
+      inLen > 1e-4 && outLen > 1e-4
+        ? (inLen + outLen) * 0.5
+        : outLen > 1e-4
+        ? outLen
+        : inLen > 1e-4
+        ? inLen
+        : Math.max(defaultIn, defaultOut, 0.08);
+    curr.inHandle = hasPrev ? { x: -tx * sharedLen, y: -ty * sharedLen } : { x: 0, y: 0 };
+    curr.outHandle = hasNext ? { x: tx * sharedLen, y: ty * sharedLen } : { x: 0, y: 0 };
+  } else {
+    // smooth-aligned
+    const targetIn = inLen > 1e-4 ? inLen : defaultIn;
+    const targetOut = outLen > 1e-4 ? outLen : defaultOut;
+    curr.inHandle = hasPrev ? { x: -tx * targetIn, y: -ty * targetIn } : { x: 0, y: 0 };
+    curr.outHandle = hasNext ? { x: tx * targetOut, y: ty * targetOut } : { x: 0, y: 0 };
+  }
+
+  return out;
+}
+
+/**
+ * Updates one tangent handle during interactive dragging while respecting the node's mode.
+ * Holding Alt forces temporary/explicit asymmetric `'free'` mode.
+ */
+export function updateAnchorHandle(
+  anchors: readonly BezierAnchor[],
+  index: number,
+  which: 'in' | 'out',
+  newDelta: Vec2,
+  altPressed: boolean,
+  closed: boolean
+): BezierAnchor[] {
+  const n = anchors.length;
+  if (index < 0 || index >= n) return cloneAnchorList(anchors);
+
+  const out = cloneAnchorList(anchors);
+  const a = out[index];
+  let mode = getAnchorMode(a);
+
+  if (altPressed) {
+    mode = 'free';
+  } else if (mode === 'auto-smooth') {
+    // Manually dragging an auto-smooth handle switches it cleanly to smooth-aligned
+    mode = 'smooth-aligned';
+  } else if (mode === 'auto-corner') {
+    // Pulling a handle out of a corner converts it to free unless already smooth
+    mode = 'free';
+  }
+
+  a.mode = mode;
+  a.symmetric = mode === 'smooth-symmetric';
+
+  const len = Math.hypot(newDelta.x, newDelta.y);
+  const hasOpp = which === 'out' ? closed || index > 0 : closed || index < n - 1;
+
+  if (which === 'out') {
+    a.outHandle = { ...newDelta };
+    if (hasOpp) {
+      if (mode === 'smooth-symmetric') {
+        a.inHandle = { x: -newDelta.x, y: -newDelta.y };
+      } else if (mode === 'smooth-aligned' && len > 1e-5) {
+        const oppLen = Math.hypot(a.inHandle.x, a.inHandle.y);
+        if (oppLen > 1e-5) {
+          a.inHandle = {
+            x: (-newDelta.x / len) * oppLen,
+            y: (-newDelta.y / len) * oppLen,
+          };
+        }
+      }
+    }
+  } else {
+    a.inHandle = { ...newDelta };
+    if (hasOpp) {
+      if (mode === 'smooth-symmetric') {
+        a.outHandle = { x: -newDelta.x, y: -newDelta.y };
+      } else if (mode === 'smooth-aligned' && len > 1e-5) {
+        const oppLen = Math.hypot(a.outHandle.x, a.outHandle.y);
+        if (oppLen > 1e-5) {
+          a.outHandle = {
+            x: (-newDelta.x / len) * oppLen,
+            y: (-newDelta.y / len) * oppLen,
+          };
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
+/** Inserts a new anchor at `t = 0.5` on the segment following `selectedIndex` (or middle segment). */
+export function insertNodeOnAnchors(
+  anchors: readonly BezierAnchor[],
+  selectedIndex: number | null,
+  closed: boolean
+): { anchors: BezierAnchor[]; insertedIndex: number } {
+  if (anchors.length < 2) {
+    return { anchors: cloneAnchorList(anchors), insertedIndex: 0 };
+  }
+  const segCount = closed ? anchors.length : anchors.length - 1;
+  let segIdx = Math.floor(segCount / 2);
+  if (selectedIndex !== null && selectedIndex >= 0 && selectedIndex < anchors.length) {
+    segIdx = Math.min(selectedIndex, segCount - 1);
+  }
+  const split = splitBezierSegment(anchors, closed, segIdx, 0.5);
+  const recomputed = recomputeAutoSmoothAnchors(split, closed);
+  return { anchors: recomputed, insertedIndex: segIdx + 1 };
+}
+
+/**
+ * Computes a deterministic offset vector (relative to `anchors[index].pos`) for a
+ * "ghost pull-stub" handle when a selected node currently has a zero-length handle.
+ * Used identically by canvasRenderer and CanvasViewport hit-testing.
+ */
+export function getGhostHandleOffset(
+  anchors: readonly BezierAnchor[],
+  index: number,
+  which: 'in' | 'out',
+  closed: boolean,
+  stubLength: number
+): Vec2 | null {
+  const n = anchors.length;
+  if (index < 0 || index >= n) return null;
+  if (which === 'in' && !closed && index === 0) return null;
+  if (which === 'out' && !closed && index === n - 1) return null;
+
+  const curr = anchors[index];
+  const neighbor =
+    which === 'in'
+      ? anchors[(index - 1 + n) % n]
+      : anchors[(index + 1) % n];
+
+  const dx = neighbor.pos.x - curr.pos.x;
+  const dy = neighbor.pos.y - curr.pos.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) {
+    return which === 'out' ? { x: stubLength, y: 0 } : { x: -stubLength, y: 0 };
+  }
+  const actualLen = Math.min(stubLength, len * 0.45);
+  return {
+    x: (dx / len) * actualLen,
+    y: (dy / len) * actualLen,
+  };
 }
 
 /** Ramer-Douglas-Peucker polyline simplification. */

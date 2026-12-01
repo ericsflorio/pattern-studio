@@ -4,6 +4,7 @@ import type {
   CameraState,
   DemoMotifStyle,
   EscherEdgeGuide,
+  EscherVertexHandle,
   Mat2D,
   PatternConfig,
   PatternLayer,
@@ -16,6 +17,8 @@ import type {
 } from '../types/pattern.ts';
 import {
   evalCubicBezier,
+  getAnchorMode,
+  getGhostHandleOffset,
   getLayerLocalBounds,
   getLayerTransformMatrix,
   resolveLayerColor,
@@ -286,14 +289,63 @@ function drawSymmetryGuides(
   }
 }
 
-/** Draws color-coded Escher edge pairing guides, chevrons, and draggable Master Bezier handles. */
+/** Draws a mode-coded Bezier anchor marker at world/slot coordinates (cx, cy). */
+function drawTypedNodeMarker(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  anchor: BezierAnchor,
+  invZ: number,
+  isSelected: boolean,
+  borderColor = '#38bdf8'
+): void {
+  const mode = getAnchorMode(anchor);
+  const r = (isSelected ? 5.3 : 4.2) * invZ;
+  ctx.fillStyle = isSelected ? '#fbbf24' : '#f8fafc';
+  ctx.strokeStyle =
+    isSelected
+      ? '#0f172a'
+      : mode === 'auto-smooth'
+      ? '#34d399'
+      : borderColor;
+  ctx.lineWidth = (isSelected ? 2 : 1.6) * invZ;
+
+  if (mode === 'auto-corner') {
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
+  } else if (mode === 'free') {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r * 1.2);
+    ctx.lineTo(cx + r * 1.2, cy);
+    ctx.lineTo(cx, cy + r * 1.2);
+    ctx.lineTo(cx - r * 1.2, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (mode === 'smooth-aligned' || mode === 'auto-smooth') {
+      ctx.fillStyle = mode === 'auto-smooth' ? '#059669' : '#0f172a';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/** Draws color-coded Escher edge pairing guides, movable/fixed vertices, and draggable Master Bezier handles. */
 function drawEscherEdgeGuides(
   ctx: CanvasRenderingContext2D,
   guides: readonly EscherEdgeGuide[],
   primaryBySlot: Map<string, TileInstance>,
   zoom: number,
   isEscherTool: boolean,
-  selectedEscherNode?: { curveKey: string; anchorIndex: number } | null
+  selectedEscherNode?: { curveKey: string; anchorIndex: number } | null,
+  escherVertexHandles?: readonly EscherVertexHandle[]
 ): void {
   const invZ = 1 / Math.max(0.15, zoom);
 
@@ -365,14 +417,19 @@ function drawEscherEdgeGuides(
         const a = anchors[i];
         const isFirst = i === 0;
         const isLast = i === anchors.length - 1;
-        const isLockedEndpoint = isFirst || (isLast && !guide.isHalfEdge);
+        const isSelected =
+          selectedEscherNode?.curveKey === guide.curveKey &&
+          selectedEscherNode.anchorIndex === i;
 
-        // Draw tangent handles
-        if (!isFirst && Math.hypot(a.inHandle.x, a.inHandle.y) > 0.5) {
+        const hasIn = Math.hypot(a.inHandle.x, a.inHandle.y) > 0.8;
+        const hasOut = Math.hypot(a.outHandle.x, a.outHandle.y) > 0.8;
+
+        // Draw existing tangent handles
+        if (!isFirst && hasIn) {
           const hx = a.pos.x + a.inHandle.x;
           const hy = a.pos.y + a.inHandle.y;
           ctx.strokeStyle = '#22d3ee';
-          ctx.lineWidth = 1.2 * invZ;
+          ctx.lineWidth = 1.25 * invZ;
           ctx.beginPath();
           ctx.moveTo(a.pos.x, a.pos.y);
           ctx.lineTo(hx, hy);
@@ -380,16 +437,37 @@ function drawEscherEdgeGuides(
 
           ctx.fillStyle = '#0f172a';
           ctx.beginPath();
-          ctx.arc(hx, hy, 3.6 * invZ, 0, Math.PI * 2);
+          ctx.arc(hx, hy, 3.8 * invZ, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
+        } else if (!isFirst && isSelected) {
+          const ghost = getGhostHandleOffset(anchors, i, 'in', false, 22 * invZ);
+          if (ghost) {
+            const hx = a.pos.x + ghost.x;
+            const hy = a.pos.y + ghost.y;
+            ctx.save();
+            ctx.setLineDash([3 * invZ, 3 * invZ]);
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
+            ctx.lineWidth = 1.15 * invZ;
+            ctx.beginPath();
+            ctx.moveTo(a.pos.x, a.pos.y);
+            ctx.lineTo(hx, hy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+            ctx.beginPath();
+            ctx.arc(hx, hy, 3.6 * invZ, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
         }
 
-        if (!isLast && Math.hypot(a.outHandle.x, a.outHandle.y) > 0.5) {
+        if (!isLast && hasOut) {
           const hx = a.pos.x + a.outHandle.x;
           const hy = a.pos.y + a.outHandle.y;
           ctx.strokeStyle = '#22d3ee';
-          ctx.lineWidth = 1.2 * invZ;
+          ctx.lineWidth = 1.25 * invZ;
           ctx.beginPath();
           ctx.moveTo(a.pos.x, a.pos.y);
           ctx.lineTo(hx, hy);
@@ -397,36 +475,85 @@ function drawEscherEdgeGuides(
 
           ctx.fillStyle = '#0f172a';
           ctx.beginPath();
-          ctx.arc(hx, hy, 3.6 * invZ, 0, Math.PI * 2);
+          ctx.arc(hx, hy, 3.8 * invZ, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
+        } else if (!isLast && isSelected) {
+          const ghost = getGhostHandleOffset(anchors, i, 'out', false, 22 * invZ);
+          if (ghost) {
+            const hx = a.pos.x + ghost.x;
+            const hy = a.pos.y + ghost.y;
+            ctx.save();
+            ctx.setLineDash([3 * invZ, 3 * invZ]);
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
+            ctx.lineWidth = 1.15 * invZ;
+            ctx.beginPath();
+            ctx.moveTo(a.pos.x, a.pos.y);
+            ctx.lineTo(hx, hy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+            ctx.beginPath();
+            ctx.arc(hx, hy, 3.6 * invZ, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
         }
 
-        if (isLockedEndpoint) {
-          // Small hollow corner square so user sees endpoints are locked to vertices
-          const r = 3.2 * invZ;
-          ctx.fillStyle = '#0f172a';
-          ctx.strokeStyle = guide.color;
-          ctx.lineWidth = 1.5 * invZ;
-          ctx.fillRect(a.pos.x - r, a.pos.y - r, r * 2, r * 2);
-          ctx.strokeRect(a.pos.x - r, a.pos.y - r, r * 2, r * 2);
-        } else {
-          const isSelected =
-            selectedEscherNode?.curveKey === guide.curveKey &&
-            selectedEscherNode.anchorIndex === i;
-          const r = (isSelected ? 5.2 : 4.3) * invZ;
-          ctx.fillStyle = isSelected ? '#fbbf24' : '#f8fafc';
-          ctx.strokeStyle = isSelected ? '#0f172a' : guide.color;
-          ctx.lineWidth = 1.7 * invZ;
+        // Draw interior anchors directly (endpoints are drawn/highlighted on top below)
+        if (!isFirst && !(isLast && !guide.isHalfEdge)) {
+          drawTypedNodeMarker(ctx, a.pos.x, a.pos.y, a, invZ, isSelected, guide.color);
+        } else if (isSelected) {
+          // Highlight ring on selected master endpoint so user clearly sees it is active
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.1 * invZ;
           ctx.beginPath();
-          ctx.arc(a.pos.x, a.pos.y, r, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc(a.pos.x, a.pos.y, 7.2 * invZ, 0, Math.PI * 2);
           ctx.stroke();
         }
       }
     }
 
     ctx.restore();
+  }
+
+  // 4. Base polygon corner vertex handles (◇ movable lattice vertices / □ fixed rotation pivots)
+  if (isEscherTool && escherVertexHandles && escherVertexHandles.length > 0) {
+    for (const vh of escherVertexHandles) {
+      const primary = primaryBySlot.get(vh.slotId);
+      if (!primary) continue;
+      ctx.save();
+      ctx.transform(
+        primary.transform.a,
+        primary.transform.b,
+        primary.transform.c,
+        primary.transform.d,
+        primary.transform.tx,
+        primary.transform.ty
+      );
+      const r = (vh.movable ? 5.2 : 3.4) * invZ;
+      if (vh.movable) {
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.8 * invZ;
+        ctx.beginPath();
+        ctx.moveTo(vh.posSlot.x, vh.posSlot.y - r);
+        ctx.lineTo(vh.posSlot.x + r, vh.posSlot.y);
+        ctx.lineTo(vh.posSlot.x, vh.posSlot.y + r);
+        ctx.lineTo(vh.posSlot.x - r, vh.posSlot.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5 * invZ;
+        ctx.fillRect(vh.posSlot.x - r, vh.posSlot.y - r, r * 2, r * 2);
+        ctx.strokeRect(vh.posSlot.x - r, vh.posSlot.y - r, r * 2, r * 2);
+      }
+      ctx.restore();
+    }
   }
 }
 
@@ -508,7 +635,8 @@ function drawBezierNodeOverlay(
   anchors: readonly BezierAnchor[],
   zoom: number,
   selectedAnchorIndex: number | null,
-  hoverClosingAnchor = false
+  hoverClosingAnchor = false,
+  closed = true
 ): void {
   const invZ = 1 / Math.max(0.15, zoom);
 
@@ -525,8 +653,9 @@ function drawBezierNodeOverlay(
       y: a.pos.y + a.outHandle.y,
     });
 
-    const hasIn = Math.hypot(a.inHandle.x, a.inHandle.y) > 0.5;
-    const hasOut = Math.hypot(a.outHandle.x, a.outHandle.y) > 0.5;
+    const isSelected = i === selectedAnchorIndex;
+    const hasIn = Math.hypot(inW.x - pW.x, inW.y - pW.y) > 0.8 * invZ;
+    const hasOut = Math.hypot(outW.x - pW.x, outW.y - pW.y) > 0.8 * invZ;
 
     ctx.strokeStyle = '#22d3ee';
     ctx.lineWidth = 1.2 * invZ;
@@ -541,7 +670,27 @@ function drawBezierNodeOverlay(
       ctx.arc(inW.x, inW.y, 3.6 * invZ, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    } else if (isSelected) {
+      const ghost = getGhostHandleOffset(anchors, i, 'in', closed, 22 * invZ);
+      if (ghost) {
+        const gW = applyMat(slotTransform, { x: a.pos.x + ghost.x, y: a.pos.y + ghost.y });
+        ctx.save();
+        ctx.setLineDash([3 * invZ, 3 * invZ]);
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
+        ctx.beginPath();
+        ctx.moveTo(pW.x, pW.y);
+        ctx.lineTo(gW.x, gW.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+        ctx.beginPath();
+        ctx.arc(gW.x, gW.y, 3.6 * invZ, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
+
     if (hasOut) {
       ctx.beginPath();
       ctx.moveTo(pW.x, pW.y);
@@ -553,23 +702,28 @@ function drawBezierNodeOverlay(
       ctx.arc(outW.x, outW.y, 3.6 * invZ, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    } else if (isSelected) {
+      const ghost = getGhostHandleOffset(anchors, i, 'out', closed, 22 * invZ);
+      if (ghost) {
+        const gW = applyMat(slotTransform, { x: a.pos.x + ghost.x, y: a.pos.y + ghost.y });
+        ctx.save();
+        ctx.setLineDash([3 * invZ, 3 * invZ]);
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
+        ctx.beginPath();
+        ctx.moveTo(pW.x, pW.y);
+        ctx.lineTo(gW.x, gW.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+        ctx.beginPath();
+        ctx.arc(gW.x, gW.y, 3.6 * invZ, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
-    const isSelected = i === selectedAnchorIndex;
-    const r = (isSelected ? 5 : 4) * invZ;
-    ctx.fillStyle = isSelected ? '#fbbf24' : '#f8fafc';
-    ctx.strokeStyle = isSelected ? '#0f172a' : '#38bdf8';
-    ctx.lineWidth = 1.6 * invZ;
-
-    if (a.symmetric) {
-      ctx.beginPath();
-      ctx.arc(pW.x, pW.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      ctx.fillRect(pW.x - r, pW.y - r, r * 2, r * 2);
-      ctx.strokeRect(pW.x - r, pW.y - r, r * 2, r * 2);
-    }
+    drawTypedNodeMarker(ctx, pW.x, pW.y, a, invZ, isSelected, '#38bdf8');
 
     if (i === 0 && hoverClosingAnchor) {
       ctx.strokeStyle = '#34d399';
@@ -848,7 +1002,8 @@ export function renderPatternCanvas(
       primaryBySlot,
       camera.zoom,
       overlay?.activeTool === 'escher',
-      overlay?.selectedEscherNode
+      overlay?.selectedEscherNode,
+      tiling.escherVertexHandles
     );
   }
 
@@ -869,7 +1024,9 @@ export function renderPatternCanvas(
           slotToWorld,
           overlay.selectedLayer.anchors,
           camera.zoom,
-          overlay.selectedAnchorIndex
+          overlay.selectedAnchorIndex,
+          false,
+          overlay.selectedLayer.closed
         );
       } else if (overlay.activeTool !== 'pan') {
         drawTransformGizmo(ctx, primary.transform, overlay.selectedLayer, camera.zoom);

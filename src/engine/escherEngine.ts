@@ -4,6 +4,7 @@ import type {
   EscherEdgeGuide,
   EscherPresetId,
   EscherRuleKind,
+  EscherVertexHandle,
   PatternConfig,
   TileInstance,
   TileSlot,
@@ -20,6 +21,7 @@ import {
   matRotate,
   matScale,
   matTranslate,
+  polygonArea,
   regularPolygon,
 } from './math2d.ts';
 
@@ -194,6 +196,7 @@ function mapAnchorsToSlot(
     inHandle: mapNormalizedDelta(A, B, a.inHandle),
     outHandle: mapNormalizedDelta(A, B, a.outHandle),
     symmetric: a.symmetric,
+    mode: a.mode,
   }));
 }
 
@@ -211,6 +214,7 @@ export function transformReverseNegV(anchors: readonly BezierAnchor[]): BezierAn
       inHandle: { x: -a.outHandle.x, y: -a.outHandle.y },
       outHandle: { x: -a.inHandle.x, y: -a.inHandle.y },
       symmetric: a.symmetric,
+      mode: a.mode,
     });
   }
   return out;
@@ -223,6 +227,7 @@ export function transformForwardNegV(anchors: readonly BezierAnchor[]): BezierAn
     inHandle: { x: a.inHandle.x, y: -a.inHandle.y },
     outHandle: { x: a.outHandle.x, y: -a.outHandle.y },
     symmetric: a.symmetric,
+    mode: a.mode,
   }));
 }
 
@@ -235,8 +240,8 @@ export function expandMidpointRotationEdge(
 ): BezierAnchor[] {
   if (halfAnchors.length < 2) {
     return [
-      { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false },
-      { pos: { x: 1, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false },
+      { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'auto-corner' },
+      { pos: { x: 1, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'auto-corner' },
     ];
   }
 
@@ -245,6 +250,7 @@ export function expandMidpointRotationEdge(
     inHandle: { ...a.inHandle },
     outHandle: { ...a.outHandle },
     symmetric: a.symmetric,
+    mode: a.mode,
   }));
 
   const midIdx = firstHalf.length - 1;
@@ -253,6 +259,7 @@ export function expandMidpointRotationEdge(
   const midIn = firstHalf[midIdx].inHandle;
   firstHalf[midIdx].outHandle = { x: -midIn.x, y: -midIn.y };
   firstHalf[midIdx].symmetric = true;
+  firstHalf[midIdx].mode = 'smooth-symmetric';
 
   const secondHalf: BezierAnchor[] = [];
   for (let i = midIdx - 1; i >= 0; i--) {
@@ -262,6 +269,7 @@ export function expandMidpointRotationEdge(
       inHandle: { x: -a.outHandle.x, y: -a.outHandle.y },
       outHandle: { x: -a.inHandle.x, y: -a.inHandle.y },
       symmetric: a.symmetric,
+      mode: a.mode,
     });
   }
 
@@ -275,8 +283,8 @@ export function expandMidpointRotationEdge(
 export function createStraightEscherCurve(ruleKind: EscherRuleKind): BezierAnchor[] {
   const endU = ruleKind === 'C' ? 0.5 : 1;
   return [
-    { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false },
-    { pos: { x: endU, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false },
+    { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'auto-corner' },
+    { pos: { x: endU, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'auto-corner' },
   ];
 }
 
@@ -288,17 +296,17 @@ export function createDefaultEscherCurve(
   if (ruleKind === 'C') {
     const amp = 0.14 * sign;
     return [
-      { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0.08, y: amp * 0.6 }, symmetric: false },
-      { pos: { x: 0.25, y: amp }, inHandle: { x: -0.09, y: 0 }, outHandle: { x: 0.09, y: 0 }, symmetric: true },
-      { pos: { x: 0.5, y: 0 }, inHandle: { x: -0.08, y: amp * 0.55 }, outHandle: { x: 0, y: 0 }, symmetric: false },
+      { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0.08, y: amp * 0.6 }, symmetric: false, mode: 'free' },
+      { pos: { x: 0.25, y: amp }, inHandle: { x: -0.09, y: 0 }, outHandle: { x: 0.09, y: 0 }, symmetric: true, mode: 'smooth-symmetric' },
+      { pos: { x: 0.5, y: 0 }, inHandle: { x: -0.08, y: amp * 0.55 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'smooth-symmetric' },
     ];
   }
 
   const amp = 0.14 * sign;
   return [
-    { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0.14, y: amp * 1.1 }, symmetric: false },
-    { pos: { x: 0.52, y: amp * 0.7 }, inHandle: { x: -0.16, y: -amp * 0.8 }, outHandle: { x: 0.16, y: amp * 0.8 }, symmetric: true },
-    { pos: { x: 1, y: 0 }, inHandle: { x: -0.14, y: -amp * 0.9 }, outHandle: { x: 0, y: 0 }, symmetric: false },
+    { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0.14, y: amp * 1.1 }, symmetric: false, mode: 'free' },
+    { pos: { x: 0.52, y: amp * 0.7 }, inHandle: { x: -0.16, y: -amp * 0.8 }, outHandle: { x: 0.16, y: amp * 0.8 }, symmetric: true, mode: 'smooth-symmetric' },
+    { pos: { x: 1, y: 0 }, inHandle: { x: -0.14, y: -amp * 0.9 }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'free' },
   ];
 }
 
@@ -307,20 +315,238 @@ export function createRandomEscherCurve(ruleKind: EscherRuleKind): BezierAnchor[
   if (ruleKind === 'C') {
     const v1 = r(-0.19, 0.19);
     return [
-      { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0.09, y: r(-0.12, 0.12) }, symmetric: false },
-      { pos: { x: r(0.18, 0.34), y: v1 }, inHandle: { x: -0.08, y: r(-0.07, 0.07) }, outHandle: { x: 0.08, y: -r(-0.07, 0.07) }, symmetric: true },
-      { pos: { x: 0.5, y: 0 }, inHandle: { x: -0.09, y: r(-0.14, 0.14) }, outHandle: { x: 0, y: 0 }, symmetric: false },
+      { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0.09, y: r(-0.12, 0.12) }, symmetric: false, mode: 'free' },
+      { pos: { x: r(0.18, 0.34), y: v1 }, inHandle: { x: -0.08, y: r(-0.07, 0.07) }, outHandle: { x: 0.08, y: -r(-0.07, 0.07) }, symmetric: false, mode: 'smooth-aligned' },
+      { pos: { x: 0.5, y: 0 }, inHandle: { x: -0.09, y: r(-0.14, 0.14) }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'smooth-symmetric' },
     ];
   }
 
   const v1 = r(-0.2, 0.2);
   const v2 = -v1 * r(0.4, 1.0);
   return [
-    { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0.12, y: r(-0.12, 0.12) }, symmetric: false },
-    { pos: { x: r(0.24, 0.4), y: v1 }, inHandle: { x: -0.1, y: 0 }, outHandle: { x: 0.1, y: 0 }, symmetric: true },
-    { pos: { x: r(0.6, 0.78), y: v2 }, inHandle: { x: -0.1, y: 0 }, outHandle: { x: 0.1, y: 0 }, symmetric: true },
-    { pos: { x: 1, y: 0 }, inHandle: { x: -0.12, y: r(-0.12, 0.12) }, outHandle: { x: 0, y: 0 }, symmetric: false },
+    { pos: { x: 0, y: 0 }, inHandle: { x: 0, y: 0 }, outHandle: { x: 0.12, y: r(-0.12, 0.12) }, symmetric: false, mode: 'free' },
+    { pos: { x: r(0.24, 0.4), y: v1 }, inHandle: { x: -0.1, y: 0 }, outHandle: { x: 0.1, y: 0 }, symmetric: true, mode: 'smooth-symmetric' },
+    { pos: { x: r(0.6, 0.78), y: v2 }, inHandle: { x: -0.1, y: 0 }, outHandle: { x: 0.1, y: 0 }, symmetric: true, mode: 'smooth-symmetric' },
+    { pos: { x: 1, y: 0 }, inHandle: { x: -0.12, y: r(-0.12, 0.12) }, outHandle: { x: 0, y: 0 }, symmetric: false, mode: 'free' },
   ];
+}
+
+// ---------------------------------------------------------------------------
+// Movable Base Polygon Vertices per Escher Symmetry Rule
+// ---------------------------------------------------------------------------
+
+/** Returns the default base-polygon vertices for `slot-a` normalized by `tileSize = 1`. */
+export function getDefaultEscherNormVertices(preset: EscherPresetId): Vec2[] {
+  switch (preset) {
+    case 'escher-sq-t':
+    case 'escher-sq-g':
+    case 'escher-sq-gg':
+    case 'escher-sq-c':
+    case 'escher-sq-c4':
+      return [
+        { x: -0.5, y: -0.5 },
+        { x: 0.5, y: -0.5 },
+        { x: 0.5, y: 0.5 },
+        { x: -0.5, y: 0.5 },
+      ];
+    case 'escher-hex-c3':
+    case 'escher-hex-t':
+      return regularPolygon(6, 0.6, -Math.PI / 2);
+    case 'escher-tri-c6': {
+      const L = 0.9;
+      const th = (L * Math.sqrt(3)) / 2;
+      return centerPolygon([
+        { x: 0, y: 0 },
+        { x: L, y: 0 },
+        { x: L / 2, y: th },
+      ]).centered;
+    }
+    case 'escher-multi-488':
+      return regularPolygon(8, 0.5, Math.PI / 8);
+  }
+}
+
+/** Returns true if dragging vertex `vertexIndex` of `slot-a` preserves exact gapless tiling. */
+export function isEscherVertexMovable(
+  preset: EscherPresetId,
+  vertexIndex: number
+): boolean {
+  switch (preset) {
+    case 'escher-sq-c4':
+    case 'escher-tri-c6':
+      return false;
+    case 'escher-hex-c3':
+      return vertexIndex % 2 === 1;
+    default:
+      return true;
+  }
+}
+
+/** Returns true if the given Escher preset has at least one movable base vertex. */
+export function hasAnyMovableEscherVertex(preset: EscherPresetId): boolean {
+  return preset !== 'escher-sq-c4' && preset !== 'escher-tri-c6';
+}
+
+function rotateAroundPt(pt: Vec2, center: Vec2, angleRad: number): Vec2 {
+  const dx = pt.x - center.x;
+  const dy = pt.y - center.y;
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  return {
+    x: center.x + dx * c - dy * s,
+    y: center.y + dx * s + dy * c,
+  };
+}
+
+/**
+ * Moves a base-polygon vertex (in normalized `tileSize = 1` coordinates) while applying
+ * the exact symmetry coupling required so the tessellation remains 100% gapless.
+ */
+export function moveEscherVertex(
+  preset: EscherPresetId,
+  currentNormVerts: readonly Vec2[],
+  vertexIndex: number,
+  targetNorm: Vec2
+): Vec2[] {
+  const verts = currentNormVerts.map((v) => ({ ...v }));
+  if (
+    !isEscherVertexMovable(preset, vertexIndex) ||
+    vertexIndex < 0 ||
+    vertexIndex >= verts.length
+  ) {
+    return verts;
+  }
+
+  switch (preset) {
+    case 'escher-sq-t': {
+      const opp = (vertexIndex + 2) % 4;
+      verts[vertexIndex] = { ...targetNorm };
+      verts[opp] = { x: -targetNorm.x, y: -targetNorm.y };
+      return polygonArea(verts) > 0.04 ? verts : currentNormVerts.map((v) => ({ ...v }));
+    }
+
+    case 'escher-sq-g': {
+      // Top edge stays horizontal (y < 0), bottom edge is mirrored centrally (v2 = -v0, v3 = -v1)
+      if (vertexIndex === 0 || vertexIndex === 1) {
+        const topY = Math.min(-0.08, targetNorm.y);
+        verts[vertexIndex].x = targetNorm.x;
+        verts[0].y = topY;
+        verts[1].y = topY;
+      } else {
+        const opp = (vertexIndex + 2) % 4;
+        const topY = Math.min(-0.08, -targetNorm.y);
+        verts[opp].x = -targetNorm.x;
+        verts[0].y = topY;
+        verts[1].y = topY;
+      }
+      if (verts[1].x - verts[0].x < 0.14) {
+        return currentNormVerts.map((v) => ({ ...v }));
+      }
+      verts[2] = { x: -verts[0].x, y: -verts[0].y };
+      verts[3] = { x: -verts[1].x, y: -verts[1].y };
+      return polygonArea(verts) > 0.04 ? verts : currentNormVerts.map((v) => ({ ...v }));
+    }
+
+    case 'escher-sq-gg': {
+      // Axis-aligned symmetric rectangle keeps double-glide lattice exact
+      const hx = Math.max(0.08, Math.abs(targetNorm.x));
+      const hy = Math.max(0.08, Math.abs(targetNorm.y));
+      return [
+        { x: -hx, y: -hy },
+        { x: hx, y: -hy },
+        { x: hx, y: hy },
+        { x: -hx, y: hy },
+      ];
+    }
+
+    case 'escher-sq-c': {
+      // Any arbitrary quadrilateral (even concave) tiles the plane via 180° edge midpoint rotations!
+      verts[vertexIndex] = { ...targetNorm };
+      const uX = verts[2].x - verts[0].x;
+      const uY = verts[2].y - verts[0].y;
+      const vX = verts[3].x - verts[1].x;
+      const vY = verts[3].y - verts[1].y;
+      const diagCross = Math.abs(uX * vY - uY * vX);
+      return diagCross > 0.08 && polygonArea(verts) > 0.04
+        ? verts
+        : currentNormVerts.map((v) => ({ ...v }));
+    }
+
+    case 'escher-hex-c3': {
+      // Fixed 120° centers are V0, V2, V4; odd vertices V1, V3, V5 rotate synchronously by ±120°
+      const V0 = verts[0];
+      const V2 = verts[2];
+      let v1 = verts[1];
+      if (vertexIndex === 1) {
+        v1 = { ...targetNorm };
+      } else if (vertexIndex === 5) {
+        v1 = rotateAroundPt(targetNorm, V0, (-2 * Math.PI) / 3);
+      } else if (vertexIndex === 3) {
+        v1 = rotateAroundPt(targetNorm, V2, (2 * Math.PI) / 3);
+      }
+      verts[1] = v1;
+      verts[5] = rotateAroundPt(v1, V0, (2 * Math.PI) / 3);
+      verts[3] = rotateAroundPt(v1, V2, (-2 * Math.PI) / 3);
+      return polygonArea(verts) > 0.05 ? verts : currentNormVerts.map((v) => ({ ...v }));
+    }
+
+    case 'escher-hex-t': {
+      const opp = (vertexIndex + 3) % 6;
+      verts[vertexIndex] = { ...targetNorm };
+      verts[opp] = { x: -targetNorm.x, y: -targetNorm.y };
+      const buX = verts[1].x + verts[2].x;
+      const buY = verts[1].y + verts[2].y;
+      const bvX = verts[2].x - verts[0].x;
+      const bvY = verts[2].y - verts[0].y;
+      const cellCross = Math.abs(buX * bvY - buY * bvX);
+      return cellCross > 0.05 && polygonArea(verts) > 0.04
+        ? verts
+        : currentNormVerts.map((v) => ({ ...v }));
+    }
+
+    case 'escher-multi-488': {
+      const r8 = (0.5 * (1 + Math.SQRT2)) / 2;
+      const Ux = 2 * r8;
+      const Vy = 2 * r8;
+      if (vertexIndex === 0) {
+        verts[0] = { ...targetNorm };
+        verts[3] = { x: targetNorm.x - Ux, y: targetNorm.y };
+      } else if (vertexIndex === 3) {
+        verts[3] = { ...targetNorm };
+        verts[0] = { x: targetNorm.x + Ux, y: targetNorm.y };
+      } else if (vertexIndex === 1) {
+        verts[1] = { ...targetNorm };
+        verts[6] = { x: targetNorm.x, y: targetNorm.y - Vy };
+      } else if (vertexIndex === 6) {
+        verts[6] = { ...targetNorm };
+        verts[1] = { x: targetNorm.x, y: targetNorm.y + Vy };
+      } else if (vertexIndex === 2) {
+        verts[2] = { ...targetNorm };
+        verts[5] = { x: targetNorm.x, y: targetNorm.y - Vy };
+      } else if (vertexIndex === 5) {
+        verts[5] = { ...targetNorm };
+        verts[2] = { x: targetNorm.x, y: targetNorm.y + Vy };
+      } else if (vertexIndex === 4) {
+        verts[4] = { ...targetNorm };
+        verts[7] = { x: targetNorm.x + Ux, y: targetNorm.y };
+      } else if (vertexIndex === 7) {
+        verts[7] = { ...targetNorm };
+        verts[4] = { x: targetNorm.x - Ux, y: targetNorm.y };
+      }
+      const quadVerts: Vec2[] = [
+        { x: verts[2].x + Ux, y: verts[2].y },
+        { x: verts[7].x, y: verts[7].y + Vy },
+        verts[1],
+        verts[0],
+      ];
+      return polygonArea(verts) > 0.04 && polygonArea(quadVerts) > 0.015
+        ? verts
+        : currentNormVerts.map((v) => ({ ...v }));
+    }
+
+    default:
+      return verts;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -354,23 +580,22 @@ interface EscherPresetSpec {
 
 function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherPresetSpec {
   const S = Math.max(60, config.tileSize);
-  const h = S / 2;
   const s2 = Math.SQRT2;
   const s3 = Math.sqrt(3);
 
-  const sqVerts: Vec2[] = [
-    { x: -h, y: -h },
-    { x: h, y: -h },
-    { x: h, y: h },
-    { x: -h, y: h },
-  ];
+  const defaultNorm = getDefaultEscherNormVertices(preset);
+  const customNorm = config.escherVertices?.[preset];
+  const baseNorm =
+    customNorm && customNorm.length === defaultNorm.length ? customNorm : defaultNorm;
+  const scaledVerts: Vec2[] = baseNorm.map((v) => ({ x: v.x * S, y: v.y * S }));
 
   switch (preset) {
-    case 'escher-sq-t':
+    case 'escher-sq-t': {
+      const [v0, v1, , v3] = scaledVerts;
       return {
-        slots: [{ id: 'slot-a', name: 'Tile Escher (TTTT)', vertices: sqVerts, defaultFill: '#26466d' }],
-        basisU: { x: S, y: 0 },
-        basisV: { x: 0, y: S },
+        slots: [{ id: 'slot-a', name: 'Tile Escher (TTTT)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        basisU: { x: v1.x - v0.x, y: v1.y - v0.y },
+        basisV: { x: v3.x - v0.x, y: v3.y - v0.y },
         placements: [{ slotId: 'slot-a', transform: matIdentity(), colorIndex: 0 }],
         edges: [
           { slotId: 'slot-a', edgeIndex: 0, masterId: 'e0', isMaster: true, ruleKind: 'T', colorIndex: 0, mode: 'identity' },
@@ -379,15 +604,19 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
           { slotId: 'slot-a', edgeIndex: 3, masterId: 'e1', isMaster: false, ruleKind: 'T', colorIndex: 1, mode: 'reverseNegV' },
         ],
       };
+    }
 
-    case 'escher-sq-g':
+    case 'escher-sq-g': {
+      const [v0, v1, , v3] = scaledVerts;
+      const W = v1.x - v0.x;
+      const H = v3.y - v0.y;
       return {
-        slots: [{ id: 'slot-a', name: 'Tile Escher (TGTG)', vertices: sqVerts, defaultFill: '#26466d' }],
-        basisU: { x: S, y: 0 },
-        basisV: { x: 0, y: 2 * S },
+        slots: [{ id: 'slot-a', name: 'Tile Escher (TGTG)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        basisU: { x: W, y: 0 },
+        basisV: { x: 0, y: 2 * H },
         placements: [
           { slotId: 'slot-a', transform: matIdentity(), colorIndex: 0 },
-          { slotId: 'slot-a', transform: matMultiply(matTranslate(0, S), matScale(-1, 1)), colorIndex: 1 },
+          { slotId: 'slot-a', transform: matMultiply(matTranslate(0, H), matScale(-1, 1)), colorIndex: 1 },
         ],
         edges: [
           { slotId: 'slot-a', edgeIndex: 0, masterId: 'e0', isMaster: true, ruleKind: 'G', colorIndex: 0, mode: 'identity' },
@@ -396,17 +625,21 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
           { slotId: 'slot-a', edgeIndex: 3, masterId: 'e1', isMaster: false, ruleKind: 'T', colorIndex: 1, mode: 'reverseNegV' },
         ],
       };
+    }
 
-    case 'escher-sq-gg':
+    case 'escher-sq-gg': {
+      const [v0, v1, , v3] = scaledVerts;
+      const W = v1.x - v0.x;
+      const H = v3.y - v0.y;
       return {
-        slots: [{ id: 'slot-a', name: 'Tile Escher (GGGG)', vertices: sqVerts, defaultFill: '#26466d' }],
-        basisU: { x: 2 * S, y: 0 },
-        basisV: { x: 0, y: 2 * S },
+        slots: [{ id: 'slot-a', name: 'Tile Escher (GGGG)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        basisU: { x: 2 * W, y: 0 },
+        basisV: { x: 0, y: 2 * H },
         placements: [
           { slotId: 'slot-a', transform: matIdentity(), colorIndex: 0 },
-          { slotId: 'slot-a', transform: matMultiply(matTranslate(S, 0), matScale(1, -1)), colorIndex: 1 },
-          { slotId: 'slot-a', transform: matMultiply(matTranslate(0, S), matScale(-1, 1)), colorIndex: 2 },
-          { slotId: 'slot-a', transform: matMultiply(matTranslate(S, S), matRotate(Math.PI)), colorIndex: 3 },
+          { slotId: 'slot-a', transform: matMultiply(matTranslate(W, 0), matScale(1, -1)), colorIndex: 1 },
+          { slotId: 'slot-a', transform: matMultiply(matTranslate(0, H), matScale(-1, 1)), colorIndex: 2 },
+          { slotId: 'slot-a', transform: matMultiply(matTranslate(W, H), matRotate(Math.PI)), colorIndex: 3 },
         ],
         edges: [
           { slotId: 'slot-a', edgeIndex: 0, masterId: 'e0', isMaster: true, ruleKind: 'G', colorIndex: 0, mode: 'identity' },
@@ -415,15 +648,17 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
           { slotId: 'slot-a', edgeIndex: 3, masterId: 'e1', isMaster: false, ruleKind: 'G', colorIndex: 1, mode: 'forwardNegV' },
         ],
       };
+    }
 
-    case 'escher-sq-c':
+    case 'escher-sq-c': {
+      const [v0, v1, v2, v3] = scaledVerts;
       return {
-        slots: [{ id: 'slot-a', name: 'Tile Escher (CCCC)', vertices: sqVerts, defaultFill: '#26466d' }],
-        basisU: { x: S, y: S },
-        basisV: { x: S, y: -S },
+        slots: [{ id: 'slot-a', name: 'Tile Escher (CCCC)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        basisU: { x: v2.x - v0.x, y: v2.y - v0.y },
+        basisV: { x: v3.x - v1.x, y: v3.y - v1.y },
         placements: [
           { slotId: 'slot-a', transform: matIdentity(), colorIndex: 0 },
-          { slotId: 'slot-a', transform: matMultiply(matTranslate(S, 0), matRotate(Math.PI)), colorIndex: 1 },
+          { slotId: 'slot-a', transform: matMultiply(matTranslate(v1.x + v2.x, v1.y + v2.y), matRotate(Math.PI)), colorIndex: 1 },
         ],
         edges: [
           { slotId: 'slot-a', edgeIndex: 0, masterId: 'e0', isMaster: true, ruleKind: 'C', colorIndex: 0, mode: 'midpoint180' },
@@ -432,9 +667,10 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
           { slotId: 'slot-a', edgeIndex: 3, masterId: 'e3', isMaster: true, ruleKind: 'C', colorIndex: 3, mode: 'midpoint180' },
         ],
       };
+    }
 
     case 'escher-sq-c4': {
-      const v0 = sqVerts[0];
+      const v0 = scaledVerts[0];
       const placements: UnitCellPlacement[] = [0, 1, 2, 3].map((k) => ({
         slotId: 'slot-a',
         transform: matMultiply(
@@ -444,7 +680,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
         colorIndex: k,
       }));
       return {
-        slots: [{ id: 'slot-a', name: 'Catavento (C4C4)', vertices: sqVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Catavento (C4C4)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: 2 * S, y: 0 },
         basisV: { x: 0, y: 2 * S },
         placements,
@@ -459,8 +695,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
 
     case 'escher-hex-c3': {
       const R = S * 0.6;
-      const hexVerts = regularPolygon(6, R, -Math.PI / 2);
-      const v0 = hexVerts[0];
+      const v0 = scaledVerts[0];
       const placements: UnitCellPlacement[] = [0, 1, 2].map((k) => ({
         slotId: 'slot-a',
         transform: matMultiply(
@@ -470,7 +705,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
         colorIndex: k,
       }));
       return {
-        slots: [{ id: 'slot-a', name: 'Réptil Hexagonal (C3)', vertices: hexVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Réptil Hexagonal (C3)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: 1.5 * s3 * R, y: 1.5 * R },
         basisV: { x: 0, y: 3 * R },
         placements,
@@ -486,12 +721,11 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
     }
 
     case 'escher-hex-t': {
-      const R = S * 0.6;
-      const hexVerts = regularPolygon(6, R, -Math.PI / 2);
+      const [v0, v1, v2] = scaledVerts;
       return {
-        slots: [{ id: 'slot-a', name: 'Hexágono (TTT)', vertices: hexVerts, defaultFill: '#26466d' }],
-        basisU: { x: s3 * R, y: 0 },
-        basisV: { x: (s3 * R) / 2, y: 1.5 * R },
+        slots: [{ id: 'slot-a', name: 'Hexágono (TTT)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        basisU: { x: v1.x + v2.x, y: v1.y + v2.y },
+        basisV: { x: v2.x - v0.x, y: v2.y - v0.y },
         placements: [{ slotId: 'slot-a', transform: matIdentity(), colorIndex: 0 }],
         edges: [
           { slotId: 'slot-a', edgeIndex: 0, masterId: 'e0', isMaster: true, ruleKind: 'T', colorIndex: 0, mode: 'identity' },
@@ -512,7 +746,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
         { x: L, y: 0 },
         { x: L / 2, y: th },
       ];
-      const { centered, centroid } = centerPolygon(rawTri);
+      const { centroid } = centerPolygon(rawTri);
       const placements: UnitCellPlacement[] = [0, 1, 2, 3, 4, 5].map((k) => ({
         slotId: 'slot-a',
         transform: matMultiply(
@@ -522,7 +756,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
         colorIndex: k % 3,
       }));
       return {
-        slots: [{ id: 'slot-a', name: 'Triângulo (C6)', vertices: centered, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Triângulo (C6)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: 1.5 * L, y: (L * s3) / 2 },
         basisV: { x: 0, y: L * s3 },
         placements,
@@ -537,18 +771,25 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
     case 'escher-multi-488': {
       const a = S * 0.5;
       const r8 = (a * (1 + s2)) / 2;
-      const octVerts = regularPolygon(8, a, Math.PI / 8);
-      const sq488Verts = regularPolygon(4, a, 0);
+      const Ux = 2 * r8;
+      const Vy = 2 * r8;
+      const rawSq: Vec2[] = [
+        { x: scaledVerts[2].x + Ux, y: scaledVerts[2].y },
+        { x: scaledVerts[7].x, y: scaledVerts[7].y + Vy },
+        { ...scaledVerts[1] },
+        { ...scaledVerts[0] },
+      ];
+      const sqCentered = centerPolygon(rawSq);
       return {
         slots: [
-          { id: 'slot-a', name: 'Octógono Escher', vertices: octVerts, defaultFill: '#2b4c7e' },
-          { id: 'slot-b', name: 'Quadrado Escher', vertices: sq488Verts, defaultFill: '#1f6f78' },
+          { id: 'slot-a', name: 'Octógono Escher', vertices: scaledVerts, defaultFill: '#2b4c7e' },
+          { id: 'slot-b', name: 'Quadrado Escher', vertices: sqCentered.centered, defaultFill: '#1f6f78' },
         ],
-        basisU: { x: 2 * r8, y: 0 },
-        basisV: { x: 0, y: 2 * r8 },
+        basisU: { x: Ux, y: 0 },
+        basisV: { x: 0, y: Vy },
         placements: [
           { slotId: 'slot-a', transform: matIdentity(), colorIndex: 0 },
-          { slotId: 'slot-b', transform: matTranslate(r8, r8), colorIndex: 1 },
+          { slotId: 'slot-b', transform: matTranslate(sqCentered.centroid.x, sqCentered.centroid.y), colorIndex: 1 },
         ],
         edges: [
           // Octagon edges (8 edges: 0..7)
@@ -649,6 +890,18 @@ export function resolveEscherTiling(
 
   const slotBaseMap = new Map(spec.slots.map((s) => [s.id, s]));
   const escherEdgeGuides: EscherEdgeGuide[] = [];
+  const escherVertexHandles: EscherVertexHandle[] = [];
+  const primarySlotBase = spec.slots[0];
+  if (primarySlotBase) {
+    primarySlotBase.vertices.forEach((v, idx) => {
+      escherVertexHandles.push({
+        slotId: primarySlotBase.id,
+        vertexIndex: idx,
+        posSlot: { ...v },
+        movable: isEscherVertexMovable(preset, idx),
+      });
+    });
+  }
   const slots: TileSlot[] = [];
 
   for (const slotBase of spec.slots) {
@@ -715,7 +968,7 @@ export function resolveEscherTiling(
     spec.basisU,
     spec.basisV,
     viewportBounds,
-    2
+    3
   );
 
   const instances: TileInstance[] = [];
@@ -774,6 +1027,7 @@ export function resolveEscherTiling(
     basisV: spec.basisV,
     unitCellPlacements: spec.placements,
     escherEdgeGuides,
+    escherVertexHandles,
     description: `Escher ${meta.code} — ${meta.label}`,
   };
 }

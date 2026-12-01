@@ -58,6 +58,10 @@ export function normalizeImportedConfig(
       raw.escherEdgeCurves && typeof raw.escherEdgeCurves === 'object'
         ? JSON.parse(JSON.stringify(raw.escherEdgeCurves))
         : {},
+    escherVertices:
+      raw.escherVertices && typeof raw.escherVertices === 'object'
+        ? JSON.parse(JSON.stringify(raw.escherVertices))
+        : {},
     alternatingPalette:
       Array.isArray(raw.alternatingPalette) && raw.alternatingPalette.length > 0
         ? [...raw.alternatingPalette]

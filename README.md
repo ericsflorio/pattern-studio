@@ -6,9 +6,11 @@ Aplicativo web local para criação estrutural de **patterns**, simetrias, tesse
 
 ## Como Abrir no Dia a Dia (Windows)
 
-1. Dê dois cliques em **`Launch_PatternStudio.bat`** dentro da pasta `pattern-studio`.
-2. Ele inicia automaticamente o servidor local (`http://localhost:5173`) em uma janela minimizada e abre o **Pattern Studio** no Microsoft Edge ou Google Chrome em **modo janela de aplicativo**.
-3. **Dica de Atalho:** Clique com o botão direito em `Launch_PatternStudio.bat` → **Enviar para → Área de trabalho (criar atalho)** para fixá-lo na Área de Trabalho ou na Barra de Tarefas.
+1. Dê dois cliques em **`Launch_PatternStudio.vbs`** (ou **`Launch_PatternStudio.bat`**) dentro da pasta `pattern-studio`.
+2. Ele inicia um servidor estático local (`http://localhost:5173`) **totalmente oculto (sem janela preta de terminal)** e abre o **Pattern Studio** no Microsoft Edge ou Google Chrome em **modo janela de aplicativo**.
+3. Ao fechar a janela do **Pattern Studio**, o servidor local se encerra automaticamente em ~2 segundos, sem deixar nada aberto em segundo plano.
+4. **Dica de Atalho:** Clique com o botão direito em `Launch_PatternStudio.vbs` → **Enviar para → Área de trabalho (criar atalho)** para fixá-lo na Área de Trabalho ou na Barra de Tarefas.
+5. *(Se você ou uma IA alterar o código-fonte do app no futuro, rode `npm.cmd run build` na pasta `pattern-studio` para atualizar a versão servida pelo launcher.)*
 
 > Tudo roda **100% localmente e offline** no seu computador — sem precisar de internet, contas ou logins.
 

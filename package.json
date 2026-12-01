@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "desktop": "node scripts/serveDesktop.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "verify:geometry": "node scripts/verifyGeometry.ts"
