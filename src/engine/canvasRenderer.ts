@@ -653,6 +653,15 @@ export function renderPatternCanvas(
     Math.min(config.alternatingColorCount ?? 4, config.alternatingPalette.length)
   );
 
+  // Apply optional Value Check / Silhouette diagnostic filter to pattern artwork (Pass 1 & Pass 2)
+  const filterCss =
+    view.valueCheckMode === 'grayscale'
+      ? 'grayscale(100%)'
+      : view.valueCheckMode === 'silhouette'
+      ? 'grayscale(100%) contrast(340%) brightness(105%)'
+      : 'none';
+  ctx.filter = filterCss;
+
   // -------------------------------------------------------------------------
   // PASS 1: Tile polygon/Bezier background fills
   // -------------------------------------------------------------------------
@@ -789,6 +798,7 @@ export function renderPatternCanvas(
   // -------------------------------------------------------------------------
   // PASS 3: Outlines, symmetry guides, Escher paired edges & gizmos
   // -------------------------------------------------------------------------
+  ctx.filter = 'none';
   if (view.showGuides || view.showSlotOutlines) {
     for (const inst of orderedInstances) {
       const slot = slotMap.get(inst.slotId);

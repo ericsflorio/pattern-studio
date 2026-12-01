@@ -377,6 +377,9 @@ export interface CameraState {
   zoom: number;
 }
 
+/** Visual value/contrast diagnostic filter mode. */
+export type ValueCheckMode = 'off' | 'grayscale' | 'silhouette';
+
 /** Viewport display preferences. */
 export interface ViewSettings {
   showGuides: boolean;
@@ -385,4 +388,29 @@ export interface ViewSettings {
   showSlotOutlines: boolean;
   /** Smart snapping to tile center, vertices, and edge midpoints. */
   snapEnabled: boolean;
+  /** Side-by-side Split View (close-up editor + panoramic macro preview). */
+  splitView: boolean;
+  /** Value / silhouette diagnostic filter for checking figure-ground balance. */
+  valueCheckMode: ValueCheckMode;
+}
+
+/** Saved project entry stored in the internal IndexedDB library. */
+export interface SavedProjectRecord {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  thumbnailDataUrl: string;
+  categoryLabel: string;
+  layerCount: number;
+  config: PatternConfig;
+}
+
+/** Continuous autosave draft stored in IndexedDB so work survives accidental tab closes. */
+export interface AutosaveDraft {
+  id: 'current-draft';
+  projectId: string | null;
+  projectName: string;
+  updatedAt: number;
+  config: PatternConfig;
 }

@@ -26,6 +26,12 @@ import {
   isPngBytes,
 } from '../src/export/pngMetadata.ts';
 import { exportPatternToSvg } from '../src/export/svgExporter.ts';
+import {
+  normalizeImportedConfig,
+  parseProjectFromJson,
+  sanitizeFilename,
+  serializeProjectToJson,
+} from '../src/storage/jsonIO.ts';
 import { BASE_GRID_META } from '../src/engine/gridEngine.ts';
 import { MULTI_POLYGON_META } from '../src/engine/multiTileEngine.ts';
 import { WALLPAPER_GROUPS_META } from '../src/engine/symmetryEngine.ts';
@@ -33,12 +39,14 @@ import { resolveTiling } from '../src/engine/tilingResolver.ts';
 import {
   applyMatToPolygon,
   polygonArea,
+  polygonBounds,
   vecDist,
 } from '../src/engine/math2d.ts';
 import type {
   BaseGridType,
   BezierAnchor,
   Bounds2D,
+  Mat2D,
   PathLayer,
   PatternConfig,
   PrimitiveLayer,
@@ -61,10 +69,29 @@ function assert(cond: boolean, message: string): void {
   }
 }
 
+function assertRigidIsometry(label: string, m: Mat2D): void {
+  const s1 = Math.hypot(m.a, m.b);
+  const s2 = Math.hypot(m.c, m.d);
+  const dot = Math.abs(m.a * m.c + m.b * m.d);
+  assert(
+    Math.abs(s1 - 1) < 1e-4 && Math.abs(s2 - 1) < 1e-4 && dot < 1e-4,
+    `${label}: non-isometric transform (s1=${s1.toFixed(5)}, s2=${s2.toFixed(5)}, dot=${dot.toFixed(5)}) — artwork would stretch/distort`
+  );
+}
+
 function verifyCommonResult(label: string, config: PatternConfig) {
   const res = resolveTiling(config, TEST_BOUNDS);
   assert(res.slots.length > 0, `${label}: expected >= 1 slot`);
   assert(res.instances.length > 0, `${label}: expected >= 1 instance`);
+
+  for (const inst of res.instances) {
+    assertRigidIsometry(`${label} instance(${inst.slotId})`, inst.transform);
+  }
+  if (res.intraTileTransforms) {
+    res.intraTileTransforms.forEach((m, idx) => {
+      assertRigidIsometry(`${label} intraTile[${idx}]`, m);
+    });
+  }
 
   for (const slot of res.slots) {
     assert(slot.polygon.length >= 3, `${label} (${slot.id}): < 3 vertices`);
@@ -82,7 +109,7 @@ function verifyCommonResult(label: string, config: PatternConfig) {
   return res;
 }
 
-// 1. Verify all 9 Base Grids
+// 1. Verify all 9 Base Grids (default + non-unit tileRatio & shearAngle)
 for (const gridType of Object.keys(BASE_GRID_META) as BaseGridType[]) {
   const cfg: PatternConfig = {
     ...INITIAL_PATTERN_CONFIG,
@@ -91,6 +118,11 @@ for (const gridType of Object.keys(BASE_GRID_META) as BaseGridType[]) {
     gridType,
   };
   const res = verifyCommonResult(`Grid[${gridType}]`, cfg);
+  verifyCommonResult(`GridNonUnit[${gridType}]`, {
+    ...cfg,
+    aspectRatio: 1.5,
+    shearAngleDeg: 20,
+  });
   if (res.basisU && res.basisV && res.unitCellPlacements) {
     const cellArea = Math.abs(res.basisU.x * res.basisV.y - res.basisU.y * res.basisV.x);
     const slotMap = new Map(res.slots.map((s) => [s.id, s]));
@@ -146,6 +178,24 @@ for (const meta of MULTI_POLYGON_META) {
     );
     console.log(`OK   ${meta.code.padEnd(12)} slots=${res.slots.length} areaRatio=${ratio.toFixed(6)}`);
   } else {
+    if (meta.id === 'penrose-p3') {
+      const thickSlot = res.slots.find((s) => s.id === 'slot-a')!;
+      const thinSlot = res.slots.find((s) => s.id === 'slot-b')!;
+      const thickBox = polygonBounds(thickSlot.polygon);
+      const thinBox = polygonBounds(thinSlot.polygon);
+      const thickAspect = (thickBox.maxX - thickBox.minX) / (thickBox.maxY - thickBox.minY);
+      const thinAspect = (thinBox.maxX - thinBox.minX) / (thinBox.maxY - thinBox.minY);
+      const expectedThickAspect = Math.cos((36 * Math.PI) / 180) / Math.sin((36 * Math.PI) / 180);
+      const expectedThinAspect = Math.cos((18 * Math.PI) / 180) / Math.sin((18 * Math.PI) / 180);
+      assert(
+        Math.abs(thickAspect - expectedThickAspect) < 1e-3,
+        `penrose-p3 thick slot aspect ${thickAspect.toFixed(4)} !== ${expectedThickAspect.toFixed(4)}`
+      );
+      assert(
+        Math.abs(thinAspect - expectedThinAspect) < 1e-3,
+        `penrose-p3 thin slot aspect ${thinAspect.toFixed(4)} !== ${expectedThinAspect.toFixed(4)}`
+      );
+    }
     const slotMap = new Map(res.slots.map((s) => [s.id, s]));
     for (const inst of res.instances) {
       const worldPoly = applyMatToPolygon(inst.transform, slotMap.get(inst.slotId)!.polygon);
@@ -382,8 +432,34 @@ for (const mode of ['pattern-sheet', 'seamless-repeat', 'slot-template'] as cons
 }
 console.log(`OK   Phase 4 PNG Metadata, ${repeatTestConfigs.length} Seamless Repeats & 3 SVG modes passed`);
 
+// 7. Phase 5 Checks: Portable .pattern.json Round-Trip & Forward-Compatible Normalization
+const jsonOut = serializeProjectToJson('Meu Lagarto Escher / Teste', svgTestConfig);
+const parsedProj = parseProjectFromJson(jsonOut, INITIAL_PATTERN_CONFIG);
+assert(parsedProj.name === 'Meu Lagarto Escher / Teste', 'Project name mismatch after JSON round-trip');
+assert(parsedProj.config.escherPreset === 'escher-hex-c3', 'Escher preset mismatch after JSON round-trip');
+assert(parsedProj.config.layers.length === 2, 'Layer count mismatch after JSON round-trip');
+assert(sanitizeFilename('Meu Pattern: v1/2?') === 'Meu-Pattern_-v1_2_', 'sanitizeFilename failed');
+
+// Partial legacy config merge check
+const legacyNormalized = normalizeImportedConfig(
+  { category: 'multi-polygon', multiPolygonPreset: 'cairo-pentagonal', tileSize: 200 },
+  INITIAL_PATTERN_CONFIG
+);
+assert(legacyNormalized.multiPolygonPreset === 'cairo-pentagonal', 'Partial merge lost preset');
+assert(legacyNormalized.exportBleedRatio === 0.15, 'Partial merge missed default exportBleedRatio');
+assert(legacyNormalized.swatches.length === INITIAL_PATTERN_CONFIG.swatches.length, 'Partial merge lost default swatches');
+
+let invalidThrew = false;
+try {
+  parseProjectFromJson('{"format":"wrong","config":{}}', INITIAL_PATTERN_CONFIG);
+} catch {
+  invalidThrew = true;
+}
+assert(invalidThrew, 'parseProjectFromJson should reject unknown format');
+console.log('OK   Phase 5 Portable .pattern.json round-trip & merge checks passed');
+
 if (failures > 0) {
   throw new Error(`Verification FAILED with ${failures} error(s).`);
 } else {
-  console.log('\nAll Phase 1 + Phase 2 + Phase 3 + Phase 4 checks passed!');
+  console.log('\nAll Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 checks passed!');
 }

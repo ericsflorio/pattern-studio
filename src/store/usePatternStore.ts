@@ -42,6 +42,9 @@ export interface PatternEditorState {
   activeTool: ActiveTool;
   freehandSmoothness: number;
   view: ViewSettings;
+  currentProjectId: string | null;
+  currentProjectName: string;
+  isDirty: boolean;
 }
 
 function createEmptyMatrixCells(size: 2 | 3): TileMatrixCell[] {
@@ -104,7 +107,12 @@ const INITIAL_STATE: PatternEditorState = {
     ghostOpacity: 0.88,
     showSlotOutlines: true,
     snapEnabled: true,
+    splitView: false,
+    valueCheckMode: 'off',
   },
+  currentProjectId: null,
+  currentProjectName: 'Novo Pattern',
+  isDirty: false,
 };
 
 function withHistory(
@@ -120,6 +128,7 @@ function withHistory(
     config: nextConfig,
     historyPast: nextPast,
     historyFuture: [],
+    isDirty: true,
   };
 }
 
@@ -177,7 +186,23 @@ type Action =
       layerId: string;
       slotBounds: Bounds2D;
       bleedRatio: number;
-    };
+    }
+  | {
+      type: 'LOAD_PROJECT';
+      projectId: string | null;
+      name: string;
+      config: PatternConfig;
+      markClean?: boolean;
+    }
+  | { type: 'NEW_PROJECT' }
+  | {
+      type: 'SET_PROJECT_META';
+      projectId?: string | null;
+      name?: string;
+      isDirty?: boolean;
+    }
+  | { type: 'TOGGLE_SPLIT_VIEW' }
+  | { type: 'CYCLE_VALUE_CHECK' };
 
 const MOTIF_ORDER: DemoMotifStyle[] = ['rings', 'directional', 'botanical', 'none'];
 
@@ -571,6 +596,55 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
           : l
       );
       return withHistory(state, { ...state.config, layers: nextLayers });
+    }
+
+    case 'LOAD_PROJECT':
+      return {
+        ...state,
+        config: action.config,
+        historyPast: [],
+        historyFuture: [],
+        camera: { x: 0, y: 0, zoom: 1 },
+        selectedSlotId: 'slot-a',
+        selectedLayerId: null,
+        selectedAnchorIndex: null,
+        selectedEscherNode: null,
+        currentProjectId: action.projectId,
+        currentProjectName: action.name,
+        isDirty: action.markClean ? false : true,
+      };
+
+    case 'NEW_PROJECT':
+      return {
+        ...INITIAL_STATE,
+        config: JSON.parse(JSON.stringify(INITIAL_PATTERN_CONFIG)) as PatternConfig,
+        view: { ...state.view },
+      };
+
+    case 'SET_PROJECT_META':
+      return {
+        ...state,
+        currentProjectId:
+          action.projectId !== undefined ? action.projectId : state.currentProjectId,
+        currentProjectName:
+          action.name !== undefined ? action.name : state.currentProjectName,
+        isDirty: action.isDirty !== undefined ? action.isDirty : state.isDirty,
+      };
+
+    case 'TOGGLE_SPLIT_VIEW':
+      return {
+        ...state,
+        view: { ...state.view, splitView: !state.view.splitView },
+      };
+
+    case 'CYCLE_VALUE_CHECK': {
+      const order: ViewSettings['valueCheckMode'][] = ['off', 'grayscale', 'silhouette'];
+      const next =
+        order[(order.indexOf(state.view.valueCheckMode) + 1) % order.length];
+      return {
+        ...state,
+        view: { ...state.view, valueCheckMode: next },
+      };
     }
 
     default:

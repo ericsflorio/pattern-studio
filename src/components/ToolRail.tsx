@@ -92,8 +92,8 @@ export const ToolRail: React.FC = () => {
         <Eye size={16} />
       </button>
 
-      <div className="rail-badge" title="Fase 4: Bitmaps, Photoshop 1:1 & Exportação PNG/SVG">
-        F4
+      <div className="rail-badge" title="Pattern Studio v1.0">
+        v1.0
       </div>
     </aside>
   );

@@ -542,7 +542,7 @@ function buildPeriodicMultiDefinition(
 const PHI = (1 + Math.sqrt(5)) / 2;
 
 interface RobinsonTriangle {
-  kind: 'A' | 'B'; // P3: 'A'=thick, 'B'=thin | P2: 'A'=kiteHalf, 'B'=dartHalf
+  kind: 'A' | 'B'; // P3: 'A'=thinHalf (36°-72°-72°), 'B'=thickHalf (108°-36°-36°) | P2: 'A'=kiteHalf, 'B'=dartHalf
   A: Vec2;
   B: Vec2;
   C: Vec2;
@@ -583,7 +583,9 @@ function resolvePenrose(
   }
 
   if (preset === 'penrose-p3') {
-    // P3 Robinson deflation: 'A' = thick (36°-72°-72°), 'B' = thin (108°-36°-36°)
+    // P3 Robinson deflation:
+    //   'A' = half thin rhombus (36° at A, 72° at B & C -> glued along BC forms 36°/144° thin rhombus)
+    //   'B' = half thick rhombus (108° at A, 36° at B & C -> glued along BC forms 72°/108° thick rhombus)
     for (let g = 0; g < generations; g++) {
       const next: RobinsonTriangle[] = [];
       for (const t of tris) {
@@ -602,37 +604,32 @@ function resolvePenrose(
       tris = next;
     }
 
-    // Measure actual final edge length of generated triangles to match canonical slots
-    const sample = tris[0];
-    const edgeLen = vecDist(sample.A, sample.B); // long side (which equals short side of B, wait: in A, |AB|=|AC|=L, |BC|=L/phi; rhombuses have side L!)
-    const thickAngleHalf = (36 * Math.PI) / 180;
-    const thinAngleHalf = (18 * Math.PI) / 180;
-    const thickDx = edgeLen * Math.cos(thickAngleHalf);
-    const thickDy = edgeLen * Math.sin(thickAngleHalf);
-    const thinDx = edgeLen * Math.cos(thinAngleHalf);
-    const thinDy = edgeLen * Math.sin(thinAngleHalf);
+    // In P3, all edges of the glued rhombuses equal |AB| of triangle A (equal to |BC| / phi in A, or |BC| of B = edgeLen).
+    // Wait: find a type 'A' triangle to read the exact rhombus side length |AB|.
+    const sampleA = tris.find((t) => t.kind === 'A') ?? tris[0];
+    const edgeLen = vecDist(sampleA.A, sampleA.B);
 
-    // Canonical centered Thick Rhombus (vertices: apexA1, B, apexA2, C)
+    // Thick Rhombus (72° / 108°), glued from two 'B' triangles along BC:
+    // Vertex order [0]=A1 (108°), [1]=B (72°), [2]=A2 (108°), [3]=C (72°), long diagonal horizontal.
+    const thickShortHalf = edgeLen * Math.cos((54 * Math.PI) / 180);
+    const thickLongHalf = edgeLen * Math.sin((54 * Math.PI) / 180);
     const rawThick: Vec2[] = [
-      { x: -thickDx, y: 0 },
-      { x: 0, y: thickDy },
-      { x: thickDx, y: 0 },
-      { x: 0, y: -thickDy },
+      { x: 0, y: -thickShortHalf },
+      { x: thickLongHalf, y: 0 },
+      { x: 0, y: thickShortHalf },
+      { x: -thickLongHalf, y: 0 },
     ];
-    // Canonical centered Thin Rhombus (vertices: apexA1, B, apexA2, C) — wait: in P3 thin B, A=108°, |AB|=|AC|=L/phi, |BC|=L -> NO: in A(P3) |BC|=L? Wait: check B=108°, |AB|=|AC|=L_short, |BC|=L_long!
-    // In P3, a Thick Rhombus glues two A's along BC (shared base BC, apexes A1 & A2, side = |AB| = |AC| = L_long)!
-    // A Thin Rhombus glues two B's along BC (shared base BC, apexes A1 & A2)! Look: in gen g, A's |AB|=L_long and B's |AB|=L_short? Wait: in A -> A(C, P, B) has legs |CP|=L_short, |CB|=L_short! Wait: in A -> B(P, C, A) has legs |PC|=L_short, |PA|=L_short! So at EVERY gen, |AB|=|AC| of BOTH A and B have the SAME side length!!
-    // Check: in A (36°-72°-72°), |AB|=|AC|=L, |BC|=L/phi. In B (108°-36°-36°), |BC|=L_base, |AB|=|AC|=L_base/phi! Notice in B(P, C, A): |PA| = |BA|/phi = L/phi, |PC| = L/phi, and |AC| = L! So B's legs |AB|,|AC| are L/phi, wait: A's child A(C,P,B) had legs |CB|=L/phi, |CP|=L/phi! YES — at gen g+1, ALL A's AND B's have legs = L_prev / phi = SAME edge length `edgeLen`!!
-    const thinShortH = edgeLen * Math.sin((36 * Math.PI) / 180);
-    const thinLongW = edgeLen * Math.cos((36 * Math.PI) / 180);
+
+    // Thin Rhombus (36° / 144°), glued from two 'A' triangles along BC:
+    // Vertex order [0]=A1 (36°), [1]=B (144°), [2]=A2 (36°), [3]=C (144°), long diagonal horizontal.
+    const thinLongHalf = edgeLen * Math.cos((18 * Math.PI) / 180);
+    const thinShortHalf = edgeLen * Math.sin((18 * Math.PI) / 180);
     const rawThin: Vec2[] = [
-      { x: -thinShortH, y: 0 },
-      { x: 0, y: thinLongW },
-      { x: thinShortH, y: 0 },
-      { x: 0, y: -thinLongW },
+      { x: -thinLongHalf, y: 0 },
+      { x: 0, y: thinShortHalf },
+      { x: thinLongHalf, y: 0 },
+      { x: 0, y: -thinShortHalf },
     ];
-    void thinDx;
-    void thinDy;
 
     const thickSlot = makeSlot('slot-a', 'Losango Grosso (72°)', rawThick, 0, config);
     const thinSlot = makeSlot('slot-b', 'Losango Fino (36°)', rawThin, 1, config);
@@ -667,7 +664,8 @@ function resolvePenrose(
         continue;
       }
 
-      const slot = tri.kind === 'A' ? thickSlot.slot : thinSlot.slot;
+      const isThick = tri.kind === 'B';
+      const slot = isThick ? thickSlot.slot : thinSlot.slot;
       const transform = matFromTrianglePair(
         slot.polygon[0],
         slot.polygon[1],
@@ -680,10 +678,10 @@ function resolvePenrose(
       const dist = Math.hypot(center.x, center.y);
 
       const idx = instances.length;
-      if (tri.kind === 'A' && dist < bestThickDist) {
+      if (isThick && dist < bestThickDist) {
         bestThickDist = dist;
         bestThickIdx = idx;
-      } else if (tri.kind === 'B' && dist < bestThinDist) {
+      } else if (!isThick && dist < bestThinDist) {
         bestThinDist = dist;
         bestThinIdx = idx;
       }
@@ -692,7 +690,7 @@ function resolvePenrose(
         slotId: slot.id,
         transform,
         isPrimary: false,
-        colorIndex: tri.kind === 'A' ? 0 : 1,
+        colorIndex: isThick ? 0 : 1,
         cellCoords: { i: idx, j: 0, subIndex: 0 },
       });
     }

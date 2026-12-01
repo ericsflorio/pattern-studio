@@ -44,6 +44,7 @@ import type {
 interface CanvasViewportProps {
   tiling: TilingResult;
   onViewportBoundsChange: (bounds: Bounds2D) => void;
+  onQuickSave?: () => void;
 }
 
 const PRIMITIVE_TOOLS: readonly PrimitiveKind[] = [
@@ -194,6 +195,7 @@ function guideToNormalizedAnchors(guide: EscherEdgeGuide): BezierAnchor[] {
 export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   tiling,
   onViewportBoundsChange,
+  onQuickSave,
 }) => {
   const { state, dispatch } = usePatternStore();
   const {
@@ -355,6 +357,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         else dispatch({ type: 'UNDO' });
         return;
       }
+      if (ctrl && key === 's') {
+        e.preventDefault();
+        onQuickSave?.();
+        return;
+      }
       if (ctrl && key === 'y') {
         e.preventDefault();
         dispatch({ type: 'REDO' });
@@ -463,6 +470,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           type: 'UPDATE_CONFIG',
           patch: { alternatingColoring: !config.alternatingColoring },
         });
+      else if (key === 'k') dispatch({ type: 'CYCLE_VALUE_CHECK' });
+      else if (key === '\\') dispatch({ type: 'TOGGLE_SPLIT_VIEW' });
       else if (key === '0') dispatch({ type: 'RESET_CAMERA' });
     };
 
@@ -489,6 +498,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     view.showGuides,
     view.snapEnabled,
     config.alternatingColoring,
+    onQuickSave,
   ]);
 
   // Render Canvas 2D

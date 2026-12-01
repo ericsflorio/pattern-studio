@@ -1,14 +1,19 @@
 import React from 'react';
 import {
+  Columns2,
+  Contrast,
   Crop,
   Download,
   Eye,
   EyeOff,
+  FolderOpen,
   Grid,
+  HelpCircle,
   Magnet,
   Palette,
   Redo2,
   RotateCcw,
+  Save,
   Sparkles,
   Undo2,
   ZoomIn,
@@ -21,6 +26,9 @@ interface TopBarProps {
   slotCount: number;
   isPeriodic: boolean;
   onOpenExport: () => void;
+  onOpenLibrary: () => void;
+  onOpenShortcuts: () => void;
+  onQuickSave: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -28,9 +36,20 @@ export const TopBar: React.FC<TopBarProps> = ({
   slotCount,
   isPeriodic,
   onOpenExport,
+  onOpenLibrary,
+  onOpenShortcuts,
+  onQuickSave,
 }) => {
   const { state, dispatch } = usePatternStore();
-  const { camera, view, config, historyPast, historyFuture } = state;
+  const {
+    camera,
+    view,
+    config,
+    historyPast,
+    historyFuture,
+    currentProjectName,
+    isDirty,
+  } = state;
 
   const zoomPercent = Math.round(camera.zoom * 100);
 
@@ -39,18 +58,64 @@ export const TopBar: React.FC<TopBarProps> = ({
     dispatch({ type: 'SET_CAMERA', camera: { ...camera, zoom: nextZoom } });
   };
 
+  const valueLabel =
+    view.valueCheckMode === 'grayscale'
+      ? 'P&B'
+      : view.valueCheckMode === 'silhouette'
+      ? 'Silhueta'
+      : 'Valor';
+
   return (
     <header className="top-bar">
-      <div className="top-bar-group">
+      <div className="top-bar-group" style={{ minWidth: 0 }}>
         <div className="brand-mark">
           <Grid size={17} color="#38bdf8" />
           <span>Pattern Studio</span>
-          <span className="brand-badge">Fase 4</span>
+          <span className="brand-badge">v1.0</span>
         </div>
 
-        <div className="status-pill" title={tilingDescription}>
+        <button
+          className="btn btn-xs"
+          onClick={onOpenLibrary}
+          title="Abrir Biblioteca de Patterns salvos e backup .pattern.json"
+          style={{ maxWidth: 180 }}
+        >
+          <FolderOpen size={13} color="#38bdf8" />
+          <span
+            style={{
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {currentProjectName}
+          </span>
+          {isDirty && (
+            <span
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: '#f59e0b',
+                flexShrink: 0,
+              }}
+              title="Alterações ainda não salvas na biblioteca"
+            />
+          )}
+        </button>
+
+        <button
+          className="btn btn-xs"
+          onClick={onQuickSave}
+          title="Salvar projeto na Biblioteca Interna (Ctrl+S)"
+        >
+          <Save size={13} />
+          <span>Salvar</span>
+        </button>
+
+        <div className="status-pill" title={tilingDescription} style={{ maxWidth: 210 }}>
           {tilingDescription} • {slotCount} {slotCount === 1 ? 'Slot' : 'Slots'} •{' '}
-          {isPeriodic ? 'Periódico' : 'Quasi-periódico'}
+          {isPeriodic ? 'Periódico' : 'Quasi'}
         </div>
       </div>
 
@@ -61,7 +126,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={() => dispatch({ type: 'UNDO' })}
           title="Desfazer (Ctrl+Z)"
         >
-          <Undo2 size={14} />
+          <Undo2 size={13} />
         </button>
         <button
           className="btn btn-xs"
@@ -69,21 +134,21 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={() => dispatch({ type: 'REDO' })}
           title="Refazer (Ctrl+Y)"
         >
-          <Redo2 size={14} />
+          <Redo2 size={13} />
         </button>
 
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
-            padding: '0 8px',
+            gap: 5,
+            padding: '0 6px',
             borderLeft: '1px solid var(--border-subtle)',
             borderRight: '1px solid var(--border-subtle)',
           }}
           title="Opacidade dos tiles vizinhos ao redor do tile ativo"
         >
-          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
             Fantasma
           </span>
           <input
@@ -98,9 +163,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                 patch: { ghostOpacity: parseFloat(e.target.value) },
               })
             }
-            style={{ width: 62 }}
+            style={{ width: 52 }}
           />
-          <span className="mono" style={{ fontSize: 11, width: 32, textAlign: 'right' }}>
+          <span className="mono" style={{ fontSize: 10.5, width: 30, textAlign: 'right' }}>
             {Math.round(view.ghostOpacity * 100)}%
           </span>
         </div>
@@ -113,7 +178,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               patch: { snapEnabled: !view.snapEnabled },
             })
           }
-          title="Imã para centro, vértices e pontos médios das arestas (Atalho: N)"
+          title="Imã para centro, vértices e pontos médios (N)"
         >
           <Magnet size={13} />
           <span>Imã</span>
@@ -128,10 +193,10 @@ export const TopBar: React.FC<TopBarProps> = ({
               recordHistory: true,
             })
           }
-          title="Quando desligado, formas que cruzam a borda continuam nos vizinhos (Seamless Wrap)"
+          title="Alterna entre formas contínuas nas bordas (Seamless) ou recortadas ao tile"
         >
           <Crop size={13} />
-          <span>{config.clipToSlot ? 'Recortado' : 'Contínuo'}</span>
+          <span>{config.clipToSlot ? 'Recort.' : 'Contínuo'}</span>
         </button>
 
         <button
@@ -142,19 +207,17 @@ export const TopBar: React.FC<TopBarProps> = ({
               patch: { showGuides: !view.showGuides },
             })
           }
-          title="Mostrar/ocultar guias de simetria e bordas (Atalho: G)"
+          title="Mostrar/ocultar guias e bordas (G)"
         >
           {view.showGuides ? <Eye size={13} /> : <EyeOff size={13} />}
-          <span>Guias</span>
         </button>
 
         <button
           className={`btn btn-xs ${config.demoMotif !== 'none' ? 'active' : ''}`}
           onClick={() => dispatch({ type: 'CYCLE_DEMO_MOTIF' })}
-          title="Alternar motivo de teste (Atalho: M)"
+          title="Alternar motivo de teste (M)"
         >
           <Sparkles size={13} />
-          <span>{config.demoMotif}</span>
         </button>
 
         <button
@@ -165,18 +228,36 @@ export const TopBar: React.FC<TopBarProps> = ({
               patch: { alternatingColoring: !config.alternatingColoring },
             })
           }
-          title="Coloração alternada figura-fundo estilo Escher (Atalho: C)"
+          title="Coloração alternada figura-fundo estilo Escher (C)"
         >
           <Palette size={13} />
+        </button>
+
+        <button
+          className={`btn btn-xs ${view.valueCheckMode !== 'off' ? 'active' : ''}`}
+          onClick={() => dispatch({ type: 'CYCLE_VALUE_CHECK' })}
+          title="Teste de Valor / Silhueta: Normal → Escala de Cinza → Alto Contraste (K)"
+        >
+          <Contrast size={13} />
+          <span>{valueLabel}</span>
+        </button>
+
+        <button
+          className={`btn btn-xs ${view.splitView ? 'active' : ''}`}
+          onClick={() => dispatch({ type: 'TOGGLE_SPLIT_VIEW' })}
+          title="Split View: Editor de perto + Preview Panorâmico lado a lado (\)"
+        >
+          <Columns2 size={13} />
+          <span>Split</span>
         </button>
 
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 3,
-            paddingLeft: 6,
-            paddingRight: 6,
+            gap: 2,
+            paddingLeft: 5,
+            paddingRight: 5,
             borderLeft: '1px solid var(--border-subtle)',
             borderRight: '1px solid var(--border-subtle)',
           }}
@@ -186,11 +267,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={() => adjustZoom(0.8)}
             title="Afastar zoom"
           >
-            <ZoomOut size={13} />
+            <ZoomOut size={12} />
           </button>
           <span
             className="mono"
-            style={{ fontSize: 11, minWidth: 38, textAlign: 'center' }}
+            style={{ fontSize: 10.5, minWidth: 34, textAlign: 'center' }}
           >
             {zoomPercent}%
           </span>
@@ -199,20 +280,28 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={() => adjustZoom(1.25)}
             title="Aproximar zoom"
           >
-            <ZoomIn size={13} />
+            <ZoomIn size={12} />
           </button>
           <button
             className="btn btn-xs"
             onClick={() => dispatch({ type: 'RESET_CAMERA' })}
-            title="Centralizar câmera (Atalho: 0)"
+            title="Centralizar câmera (0)"
           >
-            <RotateCcw size={13} />
+            <RotateCcw size={12} />
           </button>
         </div>
 
         <button
+          className="btn btn-xs"
+          onClick={onOpenShortcuts}
+          title="Ver todos os atalhos de teclado"
+        >
+          <HelpCircle size={13} />
+        </button>
+
+        <button
           className="btn btn-primary btn-xs"
-          style={{ padding: '5px 10px', fontSize: 11.5 }}
+          style={{ padding: '5px 9px', fontSize: 11.5 }}
           onClick={onOpenExport}
           title="Exportar PNG em múltiplos tamanhos, Template Photoshop ou SVG vetorial"
         >
