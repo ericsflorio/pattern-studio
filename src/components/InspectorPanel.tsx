@@ -28,7 +28,9 @@ import type {
   TileSlot,
 } from '../types/pattern.ts';
 import { ColorsPanel } from './ColorsPanel.tsx';
+import { CursorTooltip, type PresetTooltipData } from './CursorTooltip.tsx';
 import { LayersAndColorsPanel } from './LayersAndColorsPanel.tsx';
+import { PresetThumbnail } from './PresetThumbnail.tsx';
 
 interface InspectorPanelProps {
   slots: TileSlot[];
@@ -80,12 +82,30 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     config.useWallpaperPreset ? 'wallpaper' : 'base-grid'
   );
   const [isCatalogOpen, setIsCatalogOpen] = useState(true);
+  const [tooltipData, setTooltipData] = useState<PresetTooltipData | null>(null);
+  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   // Keep browser aligned when active pattern category/submode changes (e.g. project load or preset click)
   useEffect(() => {
     setBrowseCategory(getBrowseCategory(config.category));
     setBrowseGridSubmode(config.useWallpaperPreset ? 'wallpaper' : 'base-grid');
   }, [config.category, config.useWallpaperPreset]);
+
+  // Clear floating card tooltip whenever the visible catalog changes
+  useEffect(() => {
+    setTooltipData(null);
+  }, [activeTab, browseCategory, browseGridSubmode, isCatalogOpen]);
+
+  const cardHoverProps = (data: PresetTooltipData) => ({
+    onMouseEnter: (e: React.MouseEvent) => {
+      setTooltipData(data);
+      setTooltipPos({ x: e.clientX, y: e.clientY });
+    },
+    onMouseMove: (e: React.MouseEvent) => {
+      setTooltipPos({ x: e.clientX, y: e.clientY });
+    },
+    onMouseLeave: () => setTooltipData(null),
+  });
 
   const activeBrowseCategory = getBrowseCategory(config.category);
   const activeGridSubmode: BrowseGridSubmode = config.useWallpaperPreset
@@ -256,10 +276,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     </button>
                   </div>
 
-                  <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.35 }}>
-                    Explorar categorias não altera o canvas — clique em um card para aplicar.
-                  </div>
-
                   {browseCategory === 'grids' && (
                     <div className="segmented-control">
                       <button
@@ -283,9 +299,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     </div>
                   )}
 
-                  <div className="catalog-scroll-area">
+                  <div
+                    className="catalog-scroll-area"
+                    onScroll={() => setTooltipData(null)}
+                  >
                     {browseCategory === 'grids' && browseGridSubmode === 'wallpaper' && (
-                      <div className="preset-grid">
+                      <div className="preset-thumb-grid">
                         {WALLPAPER_GROUPS_META.map((grp) => {
                           const isCurrent =
                             config.category === 'grid-symmetry' &&
@@ -295,7 +314,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             <button
                               key={grp.id}
                               type="button"
-                              className={`preset-card ${isCurrent ? 'active' : ''}`}
+                              aria-label={`${grp.code} — ${grp.label}`}
+                              className={`preset-thumb-card ${isCurrent ? 'active' : ''}`}
+                              {...cardHoverProps({
+                                code: grp.code,
+                                label: grp.label,
+                                sub: grp.family,
+                                description: grp.description,
+                              })}
                               onClick={() => {
                                 dispatch({
                                   type: 'UPDATE_CONFIG',
@@ -314,11 +340,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                   dispatch({ type: 'SET_TOOL', tool: 'select' });
                                 }
                               }}
-                              title={grp.description}
                             >
-                              <span className="preset-code mono">{grp.code}</span>
-                              <span className="preset-name">{grp.label}</span>
-                              <span className="preset-sub">{grp.family}</span>
+                              <PresetThumbnail spec={{ kind: 'wallpaper', id: grp.id }} />
                             </button>
                           );
                         })}
@@ -326,7 +349,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     )}
 
                     {browseCategory === 'grids' && browseGridSubmode === 'base-grid' && (
-                      <div className="preset-grid">
+                      <div className="preset-thumb-grid">
                         {(Object.keys(BASE_GRID_META) as BaseGridType[]).map((key) => {
                           const isCurrent =
                             config.category === 'grid-symmetry' &&
@@ -336,7 +359,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             <button
                               key={key}
                               type="button"
-                              className={`preset-card ${isCurrent ? 'active' : ''}`}
+                              aria-label={BASE_GRID_META[key].label}
+                              className={`preset-thumb-card ${isCurrent ? 'active' : ''}`}
+                              {...cardHoverProps({
+                                label: BASE_GRID_META[key].label,
+                                description: BASE_GRID_META[key].description,
+                              })}
                               onClick={() => {
                                 dispatch({
                                   type: 'UPDATE_CONFIG',
@@ -352,12 +380,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                   dispatch({ type: 'SET_TOOL', tool: 'select' });
                                 }
                               }}
-                              title={BASE_GRID_META[key].description}
                             >
-                              <span className="preset-name">{BASE_GRID_META[key].label}</span>
-                              <span className="preset-sub">
-                                {BASE_GRID_META[key].description}
-                              </span>
+                              <PresetThumbnail spec={{ kind: 'base-grid', id: key }} />
                             </button>
                           );
                         })}
@@ -374,7 +398,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 <div className="section-title" style={{ fontSize: 10 }}>
                                   {MULTI_GROUP_TITLES[groupKey]}
                                 </div>
-                                <div className="preset-grid">
+                                <div className="preset-thumb-grid">
                                   {items.map((item) => {
                                     const isCurrent =
                                       config.category === 'multi-polygon' &&
@@ -383,7 +407,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                       <button
                                         key={item.id}
                                         type="button"
-                                        className={`preset-card ${isCurrent ? 'active' : ''}`}
+                                        aria-label={`${item.code} — ${item.label}`}
+                                        className={`preset-thumb-card ${isCurrent ? 'active' : ''}`}
+                                        {...cardHoverProps({
+                                          code: item.code,
+                                          label: item.label,
+                                          sub: item.slotCountLabel,
+                                          description: item.description,
+                                        })}
                                         onClick={() => {
                                           dispatch({
                                             type: 'UPDATE_CONFIG',
@@ -398,11 +429,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                             dispatch({ type: 'SET_TOOL', tool: 'select' });
                                           }
                                         }}
-                                        title={item.description}
                                       >
-                                        <span className="preset-code mono">{item.code}</span>
-                                        <span className="preset-name">{item.label}</span>
-                                        <span className="preset-sub">{item.slotCountLabel}</span>
+                                        <PresetThumbnail spec={{ kind: 'multi', id: item.id }} />
                                       </button>
                                     );
                                   })}
@@ -424,7 +452,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 <div className="section-title" style={{ fontSize: 10 }}>
                                   {ESCHER_GROUP_TITLES[groupKey]}
                                 </div>
-                                <div className="preset-grid">
+                                <div className="preset-thumb-grid">
                                   {items.map((item) => {
                                     const isCurrent =
                                       config.category === 'escher' &&
@@ -433,7 +461,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                       <button
                                         key={item.id}
                                         type="button"
-                                        className={`preset-card ${isCurrent ? 'active' : ''}`}
+                                        aria-label={`${item.code} — ${item.label}`}
+                                        className={`preset-thumb-card ${isCurrent ? 'active' : ''}`}
+                                        {...cardHoverProps({
+                                          code: item.code,
+                                          label: item.label,
+                                          description: item.description,
+                                        })}
                                         onClick={() => {
                                           const wasEscher = config.category === 'escher';
                                           dispatch({
@@ -457,11 +491,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                             dispatch({ type: 'SET_TOOL', tool: 'escher' });
                                           }
                                         }}
-                                        title={item.description}
                                       >
-                                        <span className="preset-code mono">{item.code}</span>
-                                        <span className="preset-name">{item.label}</span>
-                                        <span className="preset-sub">{item.description}</span>
+                                        <PresetThumbnail spec={{ kind: 'escher', id: item.id }} />
                                       </button>
                                     );
                                   })}
@@ -1071,6 +1102,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {/* TAB 3: UNIFIED COLORS & APPEARANCE */}
         {activeTab === 'colors' && <ColorsPanel slots={slots} />}
       </div>
+
+      <CursorTooltip data={tooltipData} position={tooltipPos} />
     </aside>
   );
 };
