@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#0f172a" />
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="none" stroke="#1e293b" stroke-width="2" />
+  <!-- 4-fold Escher/pinwheel geometric tessellation mark -->
+  <path d="M32 10 L44 20 L32 32 L20 20 Z" fill="#38bdf8" />
+  <path d="M54 32 L44 44 L32 32 L44 20 Z" fill="#0284c7" />
+  <path d="M32 54 L20 44 L32 32 L44 44 Z" fill="#38bdf8" />
+  <path d="M10 32 L20 20 L32 32 L20 44 Z" fill="#7dd3fc" />
+  <!-- Subtle interlocking corner accents -->
+  <path d="M12 12 L22 12 L12 22 Z" fill="#1e3a5f" />
+  <path d="M52 12 L52 22 L42 12 Z" fill="#1e3a5f" />
+  <path d="M52 52 L42 52 L52 42 Z" fill="#1e3a5f" />
+  <path d="M12 52 L12 42 L22 52 Z" fill="#1e3a5f" />
+  <circle cx="32" cy="32" r="4.5" fill="#0f172a" stroke="#e0f2fe" stroke-width="1.8" />
+</svg>
