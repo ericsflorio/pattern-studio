@@ -9,7 +9,6 @@ import {
   FlipVertical,
   Image,
   Lock,
-  Plus,
   RefreshCw,
   RotateCcw,
   Scan,
@@ -17,7 +16,6 @@ import {
   Target,
   Trash2,
   Unlock,
-  X,
 } from 'lucide-react';
 import { createLayerId, resolveLayerColor } from '../engine/bezierUtils.ts';
 import { readImageFile } from '../engine/imageCache.ts';
@@ -195,6 +193,42 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
           e.target.value = '';
         }}
       />
+
+      {/* COMPACT ACTIVE SLOT SWITCHER (multi-slot tilings only) */}
+      {slots.length > 1 && (
+        <div className="section-block">
+          <div className="section-title">
+            <span>Slot Ativo</span>
+          </div>
+          <div className="slot-chip-row">
+            {slots.map((slot) => {
+              const isSelected = slot.id === selectedSlotId;
+              const slotColor = config.slotColors[slot.id] ?? slot.defaultFill;
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  className={`btn btn-xs ${isSelected ? 'active' : ''}`}
+                  onClick={() => dispatch({ type: 'SELECT_SLOT', slotId: slot.id })}
+                  title={`Desenhar e editar no slot ${slot.name}`}
+                >
+                  <span
+                    style={{
+                      width: 9,
+                      height: 9,
+                      borderRadius: 3,
+                      background: slotColor,
+                      border: '1px solid rgba(255,255,255,0.28)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span>{slot.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* 1. LAYERS LIST & BITMAP IMPORT */}
       <div className="section-block">
@@ -642,6 +676,44 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Quick linked swatches strip */}
+              {config.swatches.length > 0 && (
+                <div className="quick-swatch-row" title="Clique = Preenchimento • Shift+Clique = Contorno">
+                  <span style={{ fontSize: 10.5, color: 'var(--text-muted)', marginRight: 2 }}>
+                    Paleta:
+                  </span>
+                  {config.swatches.map((sw) => {
+                    const isLinked =
+                      selectedLayer.fillSwatchId === sw.id ||
+                      selectedLayer.strokeSwatchId === sw.id;
+                    return (
+                      <button
+                        key={sw.id}
+                        type="button"
+                        className={`quick-swatch-dot ${isLinked ? 'linked' : ''}`}
+                        style={{ background: sw.hex }}
+                        onClick={(e) => {
+                          if (e.shiftKey) {
+                            updateLayer({
+                              strokeEnabled: true,
+                              strokeColor: sw.hex,
+                              strokeSwatchId: sw.id,
+                            });
+                          } else {
+                            updateLayer({
+                              fillEnabled: true,
+                              fillColor: sw.hex,
+                              fillSwatchId: sw.id,
+                            });
+                          }
+                        }}
+                        title={`${sw.name}: Clique = Preenchimento • Shift+Clique = Contorno`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
             </>
           )}
 
@@ -767,95 +839,6 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
           </div>
         </div>
       )}
-
-      {/* 3. GLOBAL LINKED COLOR PALETTE */}
-      <div className="section-block">
-        <div className="section-title">
-          <span>Paleta Global (Cores Vinculadas)</span>
-          <button
-            className="btn btn-xs"
-            onClick={() => dispatch({ type: 'ADD_SWATCH' })}
-            title="Adicionar cor à paleta global"
-          >
-            <Plus size={11} />
-            <span>Cor</span>
-          </button>
-        </div>
-
-        <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-          Clique numa cor para aplicar no preenchimento (Shift+Clique para contorno).
-          Alterar o quadradinho atualiza todas as formas vinculadas juntas.
-        </div>
-
-        <div className="swatch-grid">
-          {config.swatches.map((sw) => {
-            const linkedFill = selectedLayer?.fillSwatchId === sw.id;
-            const linkedStroke = selectedLayer?.strokeSwatchId === sw.id;
-            return (
-              <div
-                key={sw.id}
-                className={`swatch-pill ${linkedFill || linkedStroke ? 'linked' : ''}`}
-                onClick={(e) => {
-                  if (!selectedLayer || selectedLayer.kind === 'bitmap') return;
-                  if (e.shiftKey) {
-                    updateLayer({
-                      strokeEnabled: true,
-                      strokeColor: sw.hex,
-                      strokeSwatchId: sw.id,
-                    });
-                  } else {
-                    updateLayer({
-                      fillEnabled: true,
-                      fillColor: sw.hex,
-                      fillSwatchId: sw.id,
-                    });
-                  }
-                }}
-                title={`${sw.name}: Clique para aplicar no Fill • Shift+Clique para Contorno`}
-              >
-                <input
-                  type="color"
-                  className="color-input"
-                  style={{ width: 18, height: 18 }}
-                  value={sw.hex}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={(e) =>
-                    dispatch({
-                      type: 'UPDATE_SWATCH',
-                      id: sw.id,
-                      patch: { hex: e.target.value },
-                    })
-                  }
-                />
-                <span
-                  style={{
-                    flex: 1,
-                    fontSize: 10.5,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {sw.name}
-                </span>
-                {config.swatches.length > 1 && (
-                  <button
-                    className="icon-btn"
-                    style={{ padding: 1 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      dispatch({ type: 'DELETE_SWATCH', id: sw.id });
-                    }}
-                    title="Remover swatch"
-                  >
-                    <X size={10} />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </>
   );
 };

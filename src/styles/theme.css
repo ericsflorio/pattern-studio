@@ -154,9 +154,14 @@ body,
   transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 
-.rail-btn:hover {
+.rail-btn:hover:not(:disabled) {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
+}
+
+.rail-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
 }
 
 .rail-btn.active {
@@ -245,7 +250,7 @@ body,
 
 .tab-bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-panel);
   flex-shrink: 0;
@@ -919,4 +924,57 @@ input[type='range'] {
   height: 16px;
   background: var(--border-strong);
   margin: 0 3px;
+}
+
+.active-pattern-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
+.catalog-scroll-area {
+  max-height: 256px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.catalog-scroll-area::-webkit-scrollbar {
+  width: 5px;
+}
+
+.catalog-scroll-area::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
+
+.slot-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.quick-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.quick-swatch-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s, border-color 0.1s;
+}
+
+.quick-swatch-dot.linked {
+  border-color: var(--accent);
+  transform: scale(1.1);
 }

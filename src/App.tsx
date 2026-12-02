@@ -183,7 +183,7 @@ const StudioWorkspace: React.FC = () => {
       />
 
       <div className="studio-workspace">
-        <ToolRail />
+        <ToolRail slots={tiling.slots} />
         <div className="canvas-split-container">
           <CanvasViewport
             tiling={tiling}
@@ -195,6 +195,7 @@ const StudioWorkspace: React.FC = () => {
         <InspectorPanel
           slots={tiling.slots}
           isPeriodic={tiling.isPeriodic}
+          tilingDescription={tiling.description ?? 'Pattern Studio'}
         />
       </div>
 

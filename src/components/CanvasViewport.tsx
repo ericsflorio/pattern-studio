@@ -2124,8 +2124,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             </>
           ) : (
             <span>
-              <strong>Modo Escher:</strong> Abra a aba <strong>Escher</strong> à direita
-              para esculpir tesselações de bordas pareadas!
+              <strong>Modo Escher:</strong> Selecione um padrão <strong>Escher</strong> na
+              aba <strong>Malha</strong> à direita para esculpir tesselações de bordas
+              pareadas!
             </span>
           )}
         </div>

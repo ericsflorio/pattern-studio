@@ -1,8 +1,6 @@
 import React from 'react';
 import {
   Circle,
-  Compass,
-  Eye,
   Hand,
   Hexagon,
   Minus,
@@ -17,7 +15,11 @@ import {
   Triangle,
 } from 'lucide-react';
 import { usePatternStore } from '../store/usePatternStore.ts';
-import type { ActiveTool } from '../types/pattern.ts';
+import type { ActiveTool, TileSlot } from '../types/pattern.ts';
+
+interface ToolRailProps {
+  slots: TileSlot[];
+}
 
 interface ToolButtonDef {
   id: ActiveTool;
@@ -48,19 +50,41 @@ const PRIMITIVE_TOOLS: ToolButtonDef[] = [
   { id: 'line', label: 'Linha Reta', shortcut: 'L', icon: <Minus size={16} /> },
 ];
 
-export const ToolRail: React.FC = () => {
+export const ToolRail: React.FC<ToolRailProps> = ({ slots }) => {
   const { state, dispatch } = usePatternStore();
+  const { config } = state;
 
-  const renderTool = (tool: ToolButtonDef) => (
-    <button
-      key={tool.id}
-      className={`rail-btn ${state.activeTool === tool.id ? 'active' : ''}`}
-      onClick={() => dispatch({ type: 'SET_TOOL', tool: tool.id })}
-      title={`${tool.label} (${tool.shortcut})`}
-    >
-      {tool.icon}
-    </button>
-  );
+  const canEscher = config.category === 'escher';
+  const canTileRotate =
+    (config.category === 'multi-polygon' ||
+      (config.category === 'grid-symmetry' && !config.useWallpaperPreset)) &&
+    slots.some((s) => (s.rotationalSymmetry ?? 1) > 1);
+
+  const renderTool = (tool: ToolButtonDef) => {
+    const disabled =
+      (tool.id === 'escher' && !canEscher) ||
+      (tool.id === 'tile-rotate' && !canTileRotate);
+
+    let title = `${tool.label} (${tool.shortcut})`;
+    if (tool.id === 'escher' && !canEscher) {
+      title = 'Esculpir Borda Escher (E) — selecione um padrão Escher na aba Malha';
+    } else if (tool.id === 'tile-rotate' && !canTileRotate) {
+      title =
+        'Girar Tile Individualmente (W) — disponível em Grids Base e Multi-Polígonos simétricos';
+    }
+
+    return (
+      <button
+        key={tool.id}
+        className={`rail-btn ${state.activeTool === tool.id ? 'active' : ''}`}
+        disabled={disabled}
+        onClick={() => dispatch({ type: 'SET_TOOL', tool: tool.id })}
+        title={title}
+      >
+        {tool.icon}
+      </button>
+    );
+  };
 
   return (
     <aside className="tool-rail" aria-label="Ferramentas">
@@ -71,28 +95,6 @@ export const ToolRail: React.FC = () => {
       {PRIMITIVE_TOOLS.map(renderTool)}
 
       <div className="rail-spacer" />
-      <div className="tool-divider" />
-
-      <button
-        className="rail-btn"
-        onClick={() => dispatch({ type: 'RESET_CAMERA' })}
-        title="Centralizar Câmera e Zoom 100% (0)"
-      >
-        <Compass size={16} />
-      </button>
-
-      <button
-        className={`rail-btn ${state.view.showGuides ? 'active' : ''}`}
-        onClick={() =>
-          dispatch({
-            type: 'UPDATE_VIEW',
-            patch: { showGuides: !state.view.showGuides },
-          })
-        }
-        title="Alternar Guias de Simetria (G)"
-      >
-        <Eye size={16} />
-      </button>
 
       <div className="rail-badge" title="Pattern Studio v1.0">
         v1.0
