@@ -58,6 +58,52 @@ interface CanvasViewportProps {
   onQuickSave?: () => void;
 }
 
+const ESCHER_SNAP_STEP = 0.05;
+
+function snapStep(value: number, step = ESCHER_SNAP_STEP): number {
+  return Math.round(value / step) * step;
+}
+
+function snapEscherEdgePoint(pt: Vec2, isShift: boolean): Vec2 {
+  if (!isShift) return pt;
+  return {
+    x: Math.max(0.01, Math.min(0.99, snapStep(pt.x))),
+    y: snapStep(pt.y),
+  };
+}
+
+function snapEscherHandlePoint(pt: Vec2, isShift: boolean): Vec2 {
+  if (!isShift) return pt;
+  return {
+    x: snapStep(pt.x),
+    y: snapStep(pt.y),
+  };
+}
+
+function snapEscherVertexNorm(
+  preset: EscherPresetId,
+  pt: Vec2,
+  isShift: boolean
+): Vec2 {
+  if (!isShift) return pt;
+  if (preset === 'escher-hex-c3' || preset === 'escher-hex-t') {
+    const r = snapStep(Math.hypot(pt.x, pt.y));
+    const angleStep = Math.PI / 12; // 15 deg
+    const angle = Math.round(Math.atan2(pt.y, pt.x) / angleStep) * angleStep;
+    return { x: r * Math.cos(angle), y: r * Math.sin(angle) };
+  }
+  return { x: snapStep(pt.x), y: snapStep(pt.y) };
+}
+
+function normalizedPointToSlot(start: Vec2, end: Vec2, normPt: Vec2): Vec2 {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  return {
+    x: start.x + dx * normPt.x - dy * normPt.y,
+    y: start.y + dy * normPt.x + dx * normPt.y,
+  };
+}
+
 const PRIMITIVE_TOOLS: readonly PrimitiveKind[] = [
   'rect',
   'ellipse',
@@ -251,6 +297,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [isDragOver, setIsDragOver] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [hoveredTileKey, setHoveredTileKey] = useState<string | null>(null);
+  const [selectedEscherVertex, setSelectedEscherVertex] = useState<{
+    slotId: string;
+    vertexIndex: number;
+  } | null>(null);
+
+  useEffect(() => {
+    setSelectedEscherVertex(null);
+  }, [config.escherPreset, config.category]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -839,6 +893,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           const pW = applyMat(primary.transform, anchors[i].pos);
           if (vecDist(worldPt, pW) <= tol) {
             dispatch({ type: 'PUSH_HISTORY_SNAPSHOT' });
+            setSelectedEscherVertex(null);
             dispatch({
               type: 'SELECT_ESCHER_NODE',
               node: { curveKey: guide.curveKey, anchorIndex: i },
@@ -893,6 +948,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             dispatch({ type: 'SELECT_ESCHER_NODE', node: matchedNode });
 
             if (vh.movable) {
+              setSelectedEscherVertex({ slotId: vh.slotId, vertexIndex: vh.vertexIndex });
               const preset = config.escherPreset;
               const defNorm = getDefaultEscherNormVertices(preset);
               const existing = config.escherVertices?.[preset];
@@ -908,6 +964,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 vertexIndex: vh.vertexIndex,
                 startNormVerts,
               };
+            } else {
+              setSelectedEscherVertex(null);
             }
             return;
           }
@@ -1262,7 +1320,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     if (drag.kind === 'escher-anchor') {
       const slotPt = worldToSlot(worldPt, drag.guide.slotId);
-      const normPt = slotToNormalizedPoint(drag.guide.start, drag.guide.end, slotPt);
+      const rawNormPt = slotToNormalizedPoint(drag.guide.start, drag.guide.end, slotPt);
+      const normPt = snapEscherEdgePoint(rawNormPt, e.shiftKey);
+      setSnapWorldPt(
+        e.shiftKey
+          ? slotToWorld(
+              normalizedPointToSlot(drag.guide.start, drag.guide.end, normPt),
+              drag.guide.slotId
+            )
+          : null
+      );
       const moved = drag.normAnchors.map((a, i) =>
         i === drag.anchorIndex ? { ...a, pos: { x: normPt.x, y: normPt.y } } : a
       );
@@ -1277,7 +1344,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     if (drag.kind === 'escher-handle') {
       const slotPt = worldToSlot(worldPt, drag.guide.slotId);
-      const normPt = slotToNormalizedPoint(drag.guide.start, drag.guide.end, slotPt);
+      const rawNormPt = slotToNormalizedPoint(drag.guide.start, drag.guide.end, slotPt);
+      const normPt = snapEscherHandlePoint(rawNormPt, e.shiftKey);
+      setSnapWorldPt(
+        e.shiftKey
+          ? slotToWorld(
+              normalizedPointToSlot(drag.guide.start, drag.guide.end, normPt),
+              drag.guide.slotId
+            )
+          : null
+      );
       const anchor = drag.normAnchors[drag.anchorIndex];
       const delta = {
         x: normPt.x - anchor.pos.x,
@@ -1302,7 +1378,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (drag.kind === 'escher-vertex') {
       const slotPt = worldToSlot(worldPt, drag.slotId);
       const unitScale = Math.max(60, config.tileSize);
-      const targetNorm = { x: slotPt.x / unitScale, y: slotPt.y / unitScale };
+      const rawTargetNorm = { x: slotPt.x / unitScale, y: slotPt.y / unitScale };
+      const targetNorm = snapEscherVertexNorm(drag.preset, rawTargetNorm, e.shiftKey);
+      setSnapWorldPt(
+        e.shiftKey
+          ? slotToWorld(
+              { x: targetNorm.x * unitScale, y: targetNorm.y * unitScale },
+              drag.slotId
+            )
+          : null
+      );
       const nextVerts = moveEscherVertex(
         drag.preset,
         drag.startNormVerts,
@@ -1877,6 +1962,73 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       selectedEscherNode.anchorIndex < selectedEscherGuide.anchorsSlot.length - 1
   );
 
+  const selectedEscherAnchorPos = useMemo(() => {
+    if (!canDeleteEscherNode || !selectedEscherNode || !selectedEscherGuide) return null;
+    const norm = guideToNormalizedAnchors(selectedEscherGuide);
+    return norm[selectedEscherNode.anchorIndex]?.pos ?? null;
+  }, [canDeleteEscherNode, selectedEscherNode, selectedEscherGuide]);
+
+  const selectedEscherVertexNorm = useMemo(() => {
+    if (!selectedEscherVertex || !hasAnyMovableEscherVertex(config.escherPreset)) {
+      return null;
+    }
+    const defNorm = getDefaultEscherNormVertices(config.escherPreset);
+    const existing = config.escherVertices?.[config.escherPreset];
+    const verts =
+      existing && existing.length === defNorm.length ? existing : defNorm;
+    return verts[selectedEscherVertex.vertexIndex] ?? null;
+  }, [selectedEscherVertex, config.escherPreset, config.escherVertices]);
+
+  const handleEscherNumericNodePos = (axis: 'x' | 'y', val: number) => {
+    if (!Number.isFinite(val) || !canDeleteEscherNode || !selectedEscherNode || !selectedEscherGuide) {
+      return;
+    }
+    const norm = guideToNormalizedAnchors(selectedEscherGuide);
+    const clamped =
+      axis === 'x' ? Math.max(0.01, Math.min(0.99, val)) : Math.max(-1.5, Math.min(1.5, val));
+    const moved = norm.map((a, i) =>
+      i === selectedEscherNode.anchorIndex
+        ? { ...a, pos: { ...a.pos, [axis]: clamped } }
+        : a
+    );
+    const updated = recomputeAutoSmoothAnchors(moved, false);
+    dispatch({
+      type: 'UPDATE_ESCHER_EDGE',
+      curveKey: selectedEscherGuide.curveKey,
+      anchors: updated,
+    });
+  };
+
+  const handleEscherNumericVertexPos = (axis: 'x' | 'y', val: number) => {
+    if (
+      !Number.isFinite(val) ||
+      !selectedEscherVertex ||
+      !hasAnyMovableEscherVertex(config.escherPreset)
+    ) {
+      return;
+    }
+    const defNorm = getDefaultEscherNormVertices(config.escherPreset);
+    const existing = config.escherVertices?.[config.escherPreset];
+    const currentVerts =
+      existing && existing.length === defNorm.length
+        ? existing.map((v) => ({ ...v }))
+        : defNorm;
+    const cur = currentVerts[selectedEscherVertex.vertexIndex];
+    if (!cur) return;
+    const target = { ...cur, [axis]: val };
+    const nextVerts = moveEscherVertex(
+      config.escherPreset,
+      currentVerts,
+      selectedEscherVertex.vertexIndex,
+      target
+    );
+    dispatch({
+      type: 'UPDATE_ESCHER_VERTICES',
+      preset: config.escherPreset,
+      vertices: nextVerts,
+    });
+  };
+
   const handleEscherSetMode = (mode: BezierNodeMode) => {
     if (!selectedEscherNode || !selectedEscherGuide) return;
     const norm = guideToNormalizedAnchors(selectedEscherGuide);
@@ -2113,14 +2265,78 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               >
                 - Deletar
               </button>
-              {hasAnyMovableEscherVertex(config.escherPreset) && (
+              {selectedEscherAnchorPos && (
                 <>
                   <span className="node-mode-sep" />
-                  <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                    ◇ Arraste vértices
-                  </span>
+                  <label className="escher-num-label" title="Posição ao longo da aresta (0 a 1) — segure Shift ao arrastar para snap">
+                    <span>t</span>
+                    <input
+                      type="number"
+                      className="text-input mono escher-num-input"
+                      step={0.05}
+                      min={0.01}
+                      max={0.99}
+                      value={Number(selectedEscherAnchorPos.x.toFixed(2))}
+                      onChange={(e) =>
+                        handleEscherNumericNodePos('x', parseFloat(e.target.value))
+                      }
+                    />
+                  </label>
+                  <label className="escher-num-label" title="Deslocamento perpendicular à aresta — segure Shift ao arrastar para snap">
+                    <span>n</span>
+                    <input
+                      type="number"
+                      className="text-input mono escher-num-input"
+                      step={0.05}
+                      min={-1.5}
+                      max={1.5}
+                      value={Number(selectedEscherAnchorPos.y.toFixed(2))}
+                      onChange={(e) =>
+                        handleEscherNumericNodePos('y', parseFloat(e.target.value))
+                      }
+                    />
+                  </label>
                 </>
               )}
+              {!selectedEscherAnchorPos && selectedEscherVertexNorm && (
+                <>
+                  <span className="node-mode-sep" />
+                  <label className="escher-num-label" title="Posição X normalizada do vértice — segure Shift ao arrastar para snap">
+                    <span>◇ X</span>
+                    <input
+                      type="number"
+                      className="text-input mono escher-num-input"
+                      step={0.05}
+                      value={Number(selectedEscherVertexNorm.x.toFixed(2))}
+                      onChange={(e) =>
+                        handleEscherNumericVertexPos('x', parseFloat(e.target.value))
+                      }
+                    />
+                  </label>
+                  <label className="escher-num-label" title="Posição Y normalizada do vértice — segure Shift ao arrastar para snap">
+                    <span>Y</span>
+                    <input
+                      type="number"
+                      className="text-input mono escher-num-input"
+                      step={0.05}
+                      value={Number(selectedEscherVertexNorm.y.toFixed(2))}
+                      onChange={(e) =>
+                        handleEscherNumericVertexPos('y', parseFloat(e.target.value))
+                      }
+                    />
+                  </label>
+                </>
+              )}
+              {!selectedEscherAnchorPos &&
+                !selectedEscherVertexNorm &&
+                hasAnyMovableEscherVertex(config.escherPreset) && (
+                  <>
+                    <span className="node-mode-sep" />
+                    <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                      ◇ Shift = Snap
+                    </span>
+                  </>
+                )}
             </>
           ) : (
             <span>

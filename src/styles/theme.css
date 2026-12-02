@@ -1054,3 +1054,18 @@ input[type='range'] {
   color: var(--text-secondary);
   line-height: 1.4;
 }
+
+.escher-num-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.escher-num-input {
+  width: 56px;
+  padding: 2px 5px;
+  font-size: 11px;
+  height: 22px;
+}
