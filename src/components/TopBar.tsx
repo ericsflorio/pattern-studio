@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
-  Grid,
   HelpCircle,
   Magnet,
   Palette,
@@ -20,6 +19,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { usePatternStore } from '../store/usePatternStore.ts';
+import { BrandLogo } from './BrandLogo.tsx';
 
 interface TopBarProps {
   tilingDescription: string;
@@ -76,7 +76,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={onOpenAbout}
           title="About Pattern Studio, Credits & License"
         >
-          <Grid size={17} color="#38bdf8" />
+          <BrandLogo size={18} />
           <span>Pattern Studio</span>
           <span className="brand-badge">v1.0</span>
         </button>

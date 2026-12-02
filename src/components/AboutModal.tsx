@@ -1,5 +1,6 @@
 import React from 'react';
-import { ExternalLink, Grid, Mail, Scale, User, X } from 'lucide-react';
+import { ExternalLink, Mail, Scale, User, X } from 'lucide-react';
+import { BrandLogo } from './BrandLogo.tsx';
 
 interface AboutModalProps {
   onClose: () => void;
@@ -18,7 +19,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
       >
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
-            <Grid size={17} color="#38bdf8" />
+            <BrandLogo size={18} />
             <span>Pattern Studio</span>
             <span className="brand-badge">v1.0</span>
           </div>
