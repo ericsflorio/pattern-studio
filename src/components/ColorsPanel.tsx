@@ -1,6 +1,6 @@
 import React from 'react';
 import { Layers, Plus, X } from 'lucide-react';
-import { usePatternStore } from '../store/usePatternStore.ts';
+import { DEFAULT_ALTERNATING_PALETTE, usePatternStore } from '../store/usePatternStore.ts';
 import type { DemoMotifStyle, PatternLayer, TileSlot } from '../types/pattern.ts';
 
 interface ColorsPanelProps {
@@ -134,8 +134,8 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
           </button>
         </div>
 
-        <div style={{ display: 'flex', gap: 6 }}>
-          {([2, 3, 4] as const).map((cnt) => (
+        <div style={{ display: 'flex', gap: 5 }}>
+          {([2, 3, 4, 5, 6] as const).map((cnt) => (
             <button
               key={cnt}
               className={`btn btn-xs ${
@@ -153,17 +153,20 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
                   },
                 })
               }
+              title={`Usar ${cnt} cores alternadas`}
             >
-              {cnt} Cores
+              {cnt}
             </button>
           ))}
         </div>
 
         {config.alternatingColoring && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {config.alternatingPalette
-              .slice(0, config.alternatingColorCount)
-              .map((col, idx) => (
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            {Array.from({ length: config.alternatingColorCount }, (_, idx) => {
+              const col =
+                config.alternatingPalette[idx] ??
+                DEFAULT_ALTERNATING_PALETTE[idx % DEFAULT_ALTERNATING_PALETTE.length];
+              return (
                 <input
                   key={idx}
                   type="color"
@@ -178,7 +181,8 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
                   }
                   title={`Cor alternada ${idx + 1}`}
                 />
-              ))}
+              );
+            })}
           </div>
         )}
 

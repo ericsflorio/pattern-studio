@@ -865,6 +865,7 @@ export function resolveMultiPolygon(
       const ty = i * def.basisU.y + j * def.basisV.y;
       const latticeMat = matTranslate(tx, ty);
 
+      const colorCount = Math.max(2, Math.round(config.alternatingColorCount ?? 3));
       def.placements.forEach((p, subIndex) => {
         const finalMat = matMultiply(latticeMat, p.transform);
         let isPrimary = false;
@@ -874,8 +875,12 @@ export function resolveMultiPolygon(
         }
 
         const altOffset =
-          def.slots.length === 1
-            ? (p.colorIndex + (((i + j) % 2) + 2) % 2) % 4
+          config.alternatingColoring
+            ? colorCount <= 3 && def.slots.length > 1
+              ? p.colorIndex % colorCount
+              : colorCount <= 3
+              ? (p.colorIndex + (((i + j) % 2) + 2) % 2) % colorCount
+              : (((p.colorIndex + i + 2 * j) % colorCount) + colorCount) % colorCount
             : p.colorIndex;
 
         instances.push({

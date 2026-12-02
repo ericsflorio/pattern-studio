@@ -21,6 +21,7 @@ import {
   getGhostHandleOffset,
   getLayerLocalBounds,
   getLayerTransformMatrix,
+  resolveAlternatingFill,
   resolveLayerColor,
   traceBezierPath,
   tracePrimitivePath,
@@ -804,11 +805,6 @@ export function renderPatternCanvas(
     ...tiling.instances.filter((i) => i.isPrimary),
   ];
 
-  const paletteLen = Math.max(
-    1,
-    Math.min(config.alternatingColorCount ?? 4, config.alternatingPalette.length)
-  );
-
   // Apply optional Value Check / Silhouette diagnostic filter to pattern artwork (Pass 1 & Pass 2)
   const filterCss =
     view.valueCheckMode === 'grayscale'
@@ -839,9 +835,7 @@ export function renderPatternCanvas(
       );
       ctx.globalAlpha = alpha;
       const fill = config.alternatingColoring
-        ? config.alternatingPalette[
-            ((inst.colorIndex % paletteLen) + paletteLen) % paletteLen
-          ]
+        ? resolveAlternatingFill(config, inst.colorIndex)
         : (config.slotColors[slot.id] ?? slot.defaultFill);
 
       traceSlotOutline(ctx, slot);

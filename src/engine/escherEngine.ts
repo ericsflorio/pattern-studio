@@ -991,22 +991,46 @@ export function resolveEscherTiling(
           primaryAssigned.add(p.slotId);
         }
 
-        // Balance alternating colors across lattice steps when unit cell has 1 or 2 tiles
+        // Balance alternating colors across lattice steps so all requested colors (2..6+) are used
+        const colorCount = Math.max(2, Math.round(config.alternatingColorCount ?? 3));
         let colorIndex = p.colorIndex;
         if (singleSlot && spec.placements.length === 1) {
-          colorIndex = (((i + j) % 2) + 2) % 2;
-          if (config.alternatingColorCount === 3) {
-            colorIndex = (((i + 2 * j) % 3) + 3) % 3;
-          } else if (config.alternatingColorCount === 4) {
+          if (colorCount === 2) {
+            colorIndex = (((i + j) % 2) + 2) % 2;
+          } else if (colorCount === 4 && preset === 'escher-sq-t') {
             colorIndex = ((((i % 2) + 2) % 2) + ((((j % 2) + 2) % 2) * 2)) % 4;
+          } else {
+            colorIndex = (((i + 2 * j) % colorCount) + colorCount) % colorCount;
           }
         } else if (preset === 'escher-sq-g' || preset === 'escher-sq-c') {
-          colorIndex = (p.colorIndex + (((i + j) % 2) + 2) % 2) % 2;
-        } else if (preset === 'escher-multi-488') {
           colorIndex =
-            p.slotId === 'slot-a'
-              ? 0
-              : 1 + ((((i + j) % 2) + 2) % 2);
+            colorCount === 2
+              ? (p.colorIndex + (((i + j) % 2) + 2) % 2) % 2
+              : (((p.colorIndex + i * 2 + j * 3) % colorCount) + colorCount) % colorCount;
+        } else if (preset === 'escher-hex-c3' || preset === 'escher-tri-c6') {
+          colorIndex =
+            colorCount <= 3
+              ? p.colorIndex % colorCount
+              : (((p.colorIndex + i * 3 + j * 2) % colorCount) + colorCount) % colorCount;
+        } else if (preset === 'escher-sq-gg' || preset === 'escher-sq-c4') {
+          colorIndex =
+            colorCount <= 4
+              ? p.colorIndex % colorCount
+              : (((p.colorIndex + (i + 2 * j) * 2) % colorCount) + colorCount) % colorCount;
+        } else if (preset === 'escher-multi-488') {
+          if (colorCount <= 3) {
+            colorIndex = p.slotId === 'slot-a' ? 0 : 1 + ((((i + j) % 2) + 2) % 2);
+          } else if (colorCount === 4) {
+            colorIndex =
+              p.slotId === 'slot-a'
+                ? (((i + j) & 1) === 0 ? 0 : 3)
+                : 1 + ((((i + j) % 2) + 2) % 2);
+          } else {
+            colorIndex =
+              p.slotId === 'slot-a'
+                ? (((i + 2 * j) % colorCount) + colorCount) % colorCount
+                : (((1 + subIndex + i * 2 + j) % colorCount) + colorCount) % colorCount;
+          }
         }
 
         instances.push({

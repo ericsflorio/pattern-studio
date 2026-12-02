@@ -1,5 +1,6 @@
 import {
   getLayerTransformMatrix,
+  resolveAlternatingFill,
   resolveLayerColor,
   samplePrimitivePoints,
 } from '../engine/bezierUtils.ts';
@@ -234,10 +235,6 @@ ${layerXml.join('\n')}
   );
 
   const slotMap = new Map(tiling.slots.map((s) => [s.id, s]));
-  const paletteLen = Math.max(
-    1,
-    Math.min(config.alternatingColorCount ?? 4, config.alternatingPalette.length)
-  );
   const intra =
     tiling.intraTileTransforms && tiling.intraTileTransforms.length > 0
       ? tiling.intraTileTransforms
@@ -253,9 +250,7 @@ ${layerXml.join('\n')}
     if (!slot) return;
     const dSlot = slotOutlineToSvgPath(slot);
     const fill = config.alternatingColoring
-      ? config.alternatingPalette[
-          ((inst.colorIndex % paletteLen) + paletteLen) % paletteLen
-        ]
+      ? resolveAlternatingFill(config, inst.colorIndex)
       : (config.slotColors[slot.id] ?? slot.defaultFill);
 
     fillPaths.push(

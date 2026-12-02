@@ -69,6 +69,15 @@ export const INITIAL_TILE_ROTATION: TileRotationConfig = {
   overrides: {},
 };
 
+export const DEFAULT_ALTERNATING_PALETTE = [
+  '#26466d',
+  '#d97745',
+  '#2a7b6f',
+  '#6b4d8a',
+  '#c49b3b',
+  '#b84a62',
+];
+
 export const INITIAL_PATTERN_CONFIG: PatternConfig = {
   category: 'multi-polygon',
   gridType: 'square',
@@ -98,7 +107,7 @@ export const INITIAL_PATTERN_CONFIG: PatternConfig = {
   },
   alternatingColoring: false,
   alternatingColorCount: 3,
-  alternatingPalette: ['#26466d', '#d97745', '#2a7b6f', '#6b4d8a'],
+  alternatingPalette: [...DEFAULT_ALTERNATING_PALETTE],
   demoMotif: 'rings',
   layers: [],
   swatches: DEFAULT_SWATCHES,
@@ -259,6 +268,11 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
 
     case 'SET_ALTERNATING_PALETTE_COLOR': {
       const nextPalette = [...state.config.alternatingPalette];
+      while (nextPalette.length <= action.index) {
+        nextPalette.push(
+          DEFAULT_ALTERNATING_PALETTE[nextPalette.length % DEFAULT_ALTERNATING_PALETTE.length]
+        );
+      }
       nextPalette[action.index] = action.color;
       return {
         ...state,

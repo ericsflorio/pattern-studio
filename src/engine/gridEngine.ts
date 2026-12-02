@@ -237,20 +237,29 @@ export function resolveBaseGrid(
       const ty = i * def.basisU.y + j * def.basisV.y;
       const latticeMat = matTranslate(tx, ty);
 
+      const colorCount = Math.max(2, Math.round(config.alternatingColorCount ?? 3));
       def.placements.forEach((p, subIndex) => {
         const finalMat = matMultiply(latticeMat, p.transform);
         const isPrimary = i === 0 && j === 0 && subIndex === 0;
-        // Checkerboard-friendly alternating index (handles triangular parity too)
-        const parity =
-          def.placements.length > 1
-            ? (((i + j) % 2 + 2) % 2) * 2 + subIndex
-            : (((i % 2) + 2) % 2) + (((j % 2) + 2) % 2) * 2;
+        let colorIndex: number;
+        if (def.placements.length > 1) {
+          colorIndex =
+            colorCount === 2
+              ? ((subIndex % 2) + 2) % 2
+              : (((subIndex + 2 * i + 2 * j) % colorCount) + colorCount) % colorCount;
+        } else if (colorCount === 2) {
+          colorIndex = (((i + j) % 2) + 2) % 2;
+        } else if (colorCount === 4 && config.gridType !== 'hex-pointy' && config.gridType !== 'hex-flat') {
+          colorIndex = ((((i % 2) + 2) % 2) + ((((j % 2) + 2) % 2) * 2)) % 4;
+        } else {
+          colorIndex = (((i + 2 * j) % colorCount) + colorCount) % colorCount;
+        }
 
         instances.push({
           slotId: p.slotId,
           transform: finalMat,
           isPrimary,
-          colorIndex: parity % 4,
+          colorIndex,
           cellCoords: { i, j, subIndex },
         });
       });

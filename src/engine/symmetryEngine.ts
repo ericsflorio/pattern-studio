@@ -443,17 +443,25 @@ export function resolveWallpaperGroup(
     maxExtent
   );
 
+  const colorCount = Math.max(2, Math.round(config.alternatingColorCount ?? 3));
   const instances: TileInstance[] = [];
   for (let i = minI; i <= maxI; i++) {
     for (let j = minJ; j <= maxJ; j++) {
       const tx = i * spec.basisU.x + j * spec.basisV.x + centroid.x;
       const ty = i * spec.basisU.y + j * spec.basisV.y + centroid.y;
-      const parity = (((i % 2) + 2) % 2) + (((j % 2) + 2) % 2) * 2;
+      let colorIndex: number;
+      if (colorCount === 2) {
+        colorIndex = (((i + j) % 2) + 2) % 2;
+      } else if (colorCount === 4) {
+        colorIndex = ((((i % 2) + 2) % 2) + ((((j % 2) + 2) % 2) * 2)) % 4;
+      } else {
+        colorIndex = (((i + 2 * j) % colorCount) + colorCount) % colorCount;
+      }
       instances.push({
         slotId: 'slot-a',
         transform: matTranslate(tx, ty),
         isPrimary: i === 0 && j === 0,
-        colorIndex: parity % 4,
+        colorIndex,
         cellCoords: { i, j, subIndex: 0 },
       });
     }

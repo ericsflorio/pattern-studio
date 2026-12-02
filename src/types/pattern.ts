@@ -346,7 +346,7 @@ export interface PatternConfig {
 
   /** Escher-style figure-ground alternating coloring across neighbor tiles. */
   alternatingColoring: boolean;
-  alternatingColorCount: 2 | 3 | 4;
+  alternatingColorCount: number;
   alternatingPalette: string[];
 
   /** Built-in visual verification motif drawn inside tiles. */

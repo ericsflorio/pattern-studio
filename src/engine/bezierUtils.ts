@@ -6,6 +6,7 @@ import type {
   LayerTransform,
   Mat2D,
   PathLayer,
+  PatternConfig,
   PatternLayer,
   PrimitiveLayer,
   Vec2,
@@ -21,6 +22,28 @@ import {
   vecDist,
   vecLerp,
 } from './math2d.ts';
+
+const FALLBACK_ALT_PALETTE = [
+  '#26466d',
+  '#d97745',
+  '#2a7b6f',
+  '#6b4d8a',
+  '#c49b3b',
+  '#b84a62',
+];
+
+/** Resolves a tile's alternating fill color with safe fallback for 2–6+ color palettes. */
+export function resolveAlternatingFill(
+  config: PatternConfig,
+  colorIndex: number
+): string {
+  const count = Math.max(1, Math.round(config.alternatingColorCount ?? 4));
+  const idx = ((colorIndex % count) + count) % count;
+  return (
+    config.alternatingPalette[idx] ??
+    FALLBACK_ALT_PALETTE[idx % FALLBACK_ALT_PALETTE.length]
+  );
+}
 
 /** Generates a unique layer identifier. */
 export function createLayerId(prefix = 'layer'): string {
