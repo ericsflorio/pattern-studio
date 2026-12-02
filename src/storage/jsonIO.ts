@@ -117,7 +117,7 @@ export function serializeProjectToJson(
     format: 'pattern-studio-project',
     version: 1,
     exportedAt: new Date().toISOString(),
-    name: name.trim() || 'Pattern sem nome',
+    name: name.trim() || 'Untitled Pattern',
     config,
   };
   return JSON.stringify(envelope, null, 2);
@@ -132,23 +132,23 @@ export function parseProjectFromJson(
   try {
     parsed = JSON.parse(rawJson);
   } catch {
-    throw new Error('Arquivo JSON inválido ou corrompido.');
+    throw new Error('Invalid or corrupted JSON file.');
   }
 
   if (!parsed || typeof parsed !== 'object') {
-    throw new Error('Formato de projeto inválido.');
+    throw new Error('Invalid project format.');
   }
 
   const obj = parsed as Partial<PatternJsonEnvelope>;
   if (obj.format !== 'pattern-studio-project' || !obj.config) {
-    throw new Error('Este arquivo não é um projeto válido do Pattern Studio (.pattern.json).');
+    throw new Error('This file is not a valid Pattern Studio project (.pattern.json).');
   }
 
   return {
     name:
       typeof obj.name === 'string' && obj.name.trim().length > 0
         ? obj.name.trim()
-        : 'Pattern Importado',
+        : 'Imported Pattern',
     config: normalizeImportedConfig(obj.config, fallbackConfig),
   };
 }

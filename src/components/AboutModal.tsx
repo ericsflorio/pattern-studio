@@ -22,15 +22,15 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
             <span>Pattern Studio</span>
             <span className="brand-badge">v1.0</span>
           </div>
-          <button className="icon-btn" onClick={onClose} title="Fechar">
+          <button className="icon-btn" onClick={onClose} title="Close">
             <X size={17} />
           </button>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 18px' }}>
           <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-            Ferramenta web para criação estrutural de patterns, simetrias Wallpaper,
-            tesselações multi-polígonos e mosaicos no estilo M.C. Escher.
+            Web tool for structural pattern design, Wallpaper symmetries,
+            multi-polygon tessellations, and M.C. Escher-style mosaics.
           </p>
 
           <div
@@ -39,13 +39,13 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
               <User size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
-              <span style={{ color: 'var(--text-muted)' }}>Criado por:</span>
+              <span style={{ color: 'var(--text-muted)' }}>Created by:</span>
               <strong style={{ color: 'var(--text-primary)' }}>Eric Schröder Flório</strong>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
               <Mail size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
-              <span style={{ color: 'var(--text-muted)' }}>Contato:</span>
+              <span style={{ color: 'var(--text-muted)' }}>Email:</span>
               <a
                 href="mailto:ericsflorio@gmail.com"
                 style={{ color: 'var(--accent)', textDecoration: 'none' }}
@@ -56,7 +56,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
               <Scale size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
-              <span style={{ color: 'var(--text-muted)' }}>Licença:</span>
+              <span style={{ color: 'var(--text-muted)' }}>License:</span>
               <a
                 href="https://polyformproject.org/licenses/noncommercial/1.0.0"
                 target="_blank"
@@ -79,18 +79,18 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
             className="notice-box"
             style={{ fontSize: 11.5, lineHeight: 1.5, margin: 0, padding: '10px 12px' }}
           >
-            O código-fonte pode ser usado e modificado gratuitamente para fins não
-            comerciais mantendo os créditos ao autor original. Os patterns, imagens PNG e
-            arquivos SVG criados por você pertencem 100% a você.
+            The source code may be used and modified free of charge for noncommercial
+            purposes while retaining credit to the original author. All patterns, PNG
+            images, and SVG files you create belong 100% to you.
           </div>
         </div>
 
         <div className="modal-footer">
           <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            Versão v1.0
+            Version v1.0
           </span>
           <button className="btn btn-primary" onClick={onClose}>
-            Fechar
+            Close
           </button>
         </div>
       </div>

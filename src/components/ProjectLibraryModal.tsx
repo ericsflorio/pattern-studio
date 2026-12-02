@@ -61,7 +61,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
       const items = await listProjects();
       setProjects(items);
     } catch {
-      setErrorMsg('Não foi possível acessar a biblioteca local (IndexedDB).');
+      setErrorMsg('Unable to access local library (IndexedDB).');
     } finally {
       setLoading(false);
     }
@@ -86,7 +86,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
   }, [projects, search]);
 
   const handleSaveCurrent = async (asNewCopy: boolean) => {
-    const cleanName = projectNameInput.trim() || 'Pattern sem nome';
+    const cleanName = projectNameInput.trim() || 'Untitled Pattern';
     const now = Date.now();
     const existing =
       !asNewCopy && currentProjectId
@@ -94,7 +94,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
         : undefined;
 
     const id = existing ? existing.id : createProjectId();
-    const finalName = asNewCopy && existing ? `${cleanName} (cópia)` : cleanName;
+    const finalName = asNewCopy && existing ? `${cleanName} (copy)` : cleanName;
     const thumbnailDataUrl = await generateProjectThumbnail(config);
 
     const record: SavedProjectRecord = {
@@ -117,7 +117,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
     });
     setProjectNameInput(finalName);
     await refreshList();
-    onNotify(`Projeto "${finalName}" salvo na biblioteca!`);
+    onNotify(`Project "${finalName}" saved to library!`);
   };
 
   const handleOpenProject = (record: SavedProjectRecord) => {
@@ -132,7 +132,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
       config: normalized,
       markClean: true,
     });
-    onNotify(`Projeto "${record.name}" aberto.`);
+    onNotify(`Project "${record.name}" opened.`);
     onClose();
   };
 
@@ -140,7 +140,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
     const copy = await duplicateProject(id);
     if (copy) {
       await refreshList();
-      onNotify(`Cópia "${copy.name}" criada.`);
+      onNotify(`Copy "${copy.name}" created.`);
     }
   };
 
@@ -200,11 +200,11 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
         markClean: true,
       });
       await refreshList();
-      onNotify(`Projeto "${name}" importado e salvo na biblioteca!`);
+      onNotify(`Project "${name}" imported and saved to library!`);
       onClose();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Erro ao importar arquivo .pattern.json.'
+        err instanceof Error ? err.message : 'Failed to import .pattern.json file.'
       );
     }
   };
@@ -231,9 +231,9 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
             <FolderOpen size={16} color="#38bdf8" />
-            <span>Biblioteca de Patterns (Salvamento Local + Backup .pattern.json)</span>
+            <span>Pattern Library (Local Storage + .pattern.json Backup)</span>
           </div>
-          <button className="icon-btn" onClick={onClose} title="Fechar">
+          <button className="icon-btn" onClick={onClose} title="Close">
             <X size={17} />
           </button>
         </div>
@@ -246,26 +246,26 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
               className="text-input"
               value={projectNameInput}
               onChange={(e) => setProjectNameInput(e.target.value)}
-              placeholder="Nome do pattern atual..."
+              placeholder="Current pattern name..."
             />
             <button
               className="btn btn-primary btn-xs"
               style={{ padding: '6px 10px', whiteSpace: 'nowrap' }}
               onClick={() => void handleSaveCurrent(false)}
-              title="Salva alterações na biblioteca interna do aplicativo"
+              title="Save changes to local app library"
             >
               <Save size={13} />
-              <span>{currentProjectId ? 'Atualizar Salvo' : 'Salvar na Biblioteca'}</span>
+              <span>{currentProjectId ? 'Update Saved' : 'Save to Library'}</span>
             </button>
             {currentProjectId && (
               <button
                 className="btn btn-xs"
                 style={{ padding: '6px 9px', whiteSpace: 'nowrap' }}
                 onClick={() => void handleSaveCurrent(true)}
-                title="Salva como um novo projeto separado na biblioteca"
+                title="Save as a separate new project in library"
               >
                 <Copy size={12} />
-                <span>Salvar Cópia</span>
+                <span>Save Copy</span>
               </button>
             )}
           </div>
@@ -276,13 +276,13 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
               style={{ padding: '6px 9px' }}
               onClick={() => {
                 dispatch({ type: 'NEW_PROJECT' });
-                onNotify('Novo projeto iniciado.');
+                onNotify('New project started.');
                 onClose();
               }}
-              title="Começar um novo pattern em branco"
+              title="Start a new blank pattern"
             >
               <FilePlus2 size={13} />
-              <span>Novo</span>
+              <span>New</span>
             </button>
             <button
               className="btn btn-xs"
@@ -290,7 +290,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
               onClick={() =>
                 downloadProjectJson(projectNameInput || currentProjectName, config)
               }
-              title="Baixa o projeto completo (.pattern.json) para backup no Google Drive"
+              title="Download full project (.pattern.json) for portable backup"
             >
               <Download size={13} />
               <span>Backup .json</span>
@@ -299,10 +299,10 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
               className="btn btn-xs"
               style={{ padding: '6px 9px' }}
               onClick={() => importJsonRef.current?.click()}
-              title="Importar um arquivo .pattern.json salvo anteriormente"
+              title="Import a previously saved .pattern.json file"
             >
               <Upload size={13} />
-              <span>Importar .json</span>
+              <span>Import .json</span>
             </button>
           </div>
         </div>
@@ -325,10 +325,10 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
             style={{ background: 'transparent', border: 'none', padding: '2px 4px' }}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar patterns salvos por nome ou tipo (Escher, Multi, p4m...)"
+            placeholder="Search saved patterns by name or type (Escher, Multi, p4m...)"
           />
           <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            {filteredProjects.length} {filteredProjects.length === 1 ? 'projeto' : 'projetos'}
+            {filteredProjects.length} {filteredProjects.length === 1 ? 'project' : 'projects'}
           </span>
         </div>
 
@@ -342,7 +342,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
         <div className="library-body">
           {loading ? (
             <div style={{ color: 'var(--text-muted)', padding: 24, textAlign: 'center' }}>
-              Carregando biblioteca local...
+              Loading local library...
             </div>
           ) : filteredProjects.length === 0 ? (
             <div
@@ -354,14 +354,14 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
               }}
             >
               {projects.length === 0
-                ? 'Sua biblioteca ainda está vazia. Clique em "Salvar na Biblioteca" acima para guardar seu primeiro pattern com miniatura editável!'
-                : 'Nenhum pattern encontrado para esta busca.'}
+                ? 'Your library is empty. Click "Save to Library" above to store your first pattern with an editable thumbnail!'
+                : 'No patterns match your search.'}
             </div>
           ) : (
             <div className="library-grid">
               {filteredProjects.map((item) => {
                 const isActive = item.id === currentProjectId;
-                const dateStr = new Date(item.updatedAt).toLocaleString('pt-BR', {
+                const dateStr = new Date(item.updatedAt).toLocaleString('en-US', {
                   day: '2-digit',
                   month: '2-digit',
                   hour: '2-digit',
@@ -375,7 +375,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
                     <div
                       className="project-thumb-wrap"
                       onClick={() => handleOpenProject(item)}
-                      title="Clique para abrir este pattern"
+                      title="Click to open this pattern"
                     >
                       <img
                         src={item.thumbnailDataUrl}
@@ -384,7 +384,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
                       />
                       {isActive && (
                         <span className="brand-badge project-active-pill">
-                          Aberto
+                          Open
                         </span>
                       )}
                     </div>
@@ -434,10 +434,10 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
                         }}
                       >
                         <span>{item.categoryLabel}</span>
-                        <span>{item.layerCount} cam.</span>
+                        <span>{item.layerCount} layers</span>
                       </div>
                       <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                        Atualizado em {dateStr}
+                        Updated {dateStr}
                       </div>
 
                       <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
@@ -446,7 +446,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
                           style={{ flex: 1 }}
                           onClick={() => handleOpenProject(item)}
                         >
-                          Abrir
+                          Open
                         </button>
                         <button
                           className="btn btn-xs"
@@ -454,14 +454,14 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
                             setRenamingId(item.id);
                             setRenamingValue(item.name);
                           }}
-                          title="Renomear"
+                          title="Rename"
                         >
                           <Pencil size={11} />
                         </button>
                         <button
                           className="btn btn-xs"
                           onClick={() => void handleDuplicate(item.id)}
-                          title="Duplicar na biblioteca"
+                          title="Duplicate in library"
                         >
                           <Copy size={11} />
                         </button>
@@ -470,7 +470,7 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
                           onClick={() =>
                             downloadProjectJson(item.name, item.config)
                           }
-                          title="Baixar backup .pattern.json"
+                          title="Download .pattern.json backup"
                         >
                           <Download size={11} />
                         </button>
@@ -481,11 +481,11 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
                           onClick={() => void handleDelete(item.id)}
                           title={
                             confirmDeleteId === item.id
-                              ? 'Clique novamente para confirmar exclusão'
-                              : 'Excluir projeto'
+                              ? 'Click again to confirm deletion'
+                              : 'Delete project'
                           }
                         >
-                          {confirmDeleteId === item.id ? 'Confirmar?' : <Trash2 size={11} />}
+                          {confirmDeleteId === item.id ? 'Confirm?' : <Trash2 size={11} />}
                         </button>
                       </div>
                     </div>
@@ -498,11 +498,11 @@ export const ProjectLibraryModal: React.FC<ProjectLibraryModalProps> = ({
 
         <div className="modal-footer">
           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            Rascunho atual é salvo automaticamente no navegador (Autosave) e arquivos
-            `.pattern.json` incluem imagens e curvas Escher para guardar no Google Drive.
+            Current draft is autosaved in the browser, and `.pattern.json` files
+            include bitmaps and Escher curves for portable backup.
           </span>
           <button className="btn" onClick={onClose}>
-            Fechar
+            Close
           </button>
         </div>
       </div>

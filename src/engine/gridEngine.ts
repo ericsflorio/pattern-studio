@@ -32,15 +32,15 @@ export const BASE_GRID_META: Record<
   BaseGridType,
   { label: string; description: string }
 > = {
-  square: { label: 'Quadrado', description: 'Grade ortogonal 90° clássica' },
-  rectangle: { label: 'Retangular', description: 'Grade ortogonal com proporção livre' },
-  'brick-h': { label: 'Tijolo Horizontal', description: 'Linhas deslocadas (Half-Drop H)' },
-  'brick-v': { label: 'Tijolo Vertical', description: 'Colunas deslocadas (Half-Drop V)' },
-  rhombic: { label: 'Losangular', description: 'Malha diamante com ângulo ajustável' },
-  parallelogram: { label: 'Paralelogramo', description: 'Eixos livres com inclinação ajustável' },
-  'hex-pointy': { label: 'Hexagonal (Pontudo)', description: 'Colmeia com vértice para cima' },
-  'hex-flat': { label: 'Hexagonal (Plano)', description: 'Colmeia com aresta plana para cima' },
-  triangular: { label: 'Triangular', description: 'Malha isométrica 60° alternada' },
+  square: { label: 'Square', description: 'Classic 90° orthogonal grid' },
+  rectangle: { label: 'Rectangle', description: 'Orthogonal grid with free aspect ratio' },
+  'brick-h': { label: 'Horizontal Brick', description: 'Offset rows (Half-Drop H)' },
+  'brick-v': { label: 'Vertical Brick', description: 'Offset columns (Half-Drop V)' },
+  rhombic: { label: 'Rhombic', description: 'Diamond grid with adjustable angle' },
+  parallelogram: { label: 'Parallelogram', description: 'Free axes with adjustable shear angle' },
+  'hex-pointy': { label: 'Hexagonal (Pointy)', description: 'Honeycomb with vertex pointing up' },
+  'hex-flat': { label: 'Hexagonal (Flat)', description: 'Honeycomb with flat edge on top' },
+  triangular: { label: 'Triangular', description: 'Alternating 60° isometric mesh' },
 };
 
 /** Computes the lattice vectors, canonical centered polygon, and unit-cell placements for any BaseGridType. */

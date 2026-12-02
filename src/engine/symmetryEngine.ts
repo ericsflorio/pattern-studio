@@ -24,30 +24,30 @@ export interface WallpaperGroupMeta {
   id: WallpaperGroupIdAlias;
   code: string;
   label: string;
-  family: 'Oblíquo / Retangular' | 'Rômbico' | 'Quadrado (4-Fold)' | 'Hexagonal / Triangular (3/6-Fold)';
+  family: 'Oblique / Rectangular' | 'Rhombic' | 'Square (4-Fold)' | 'Hexagonal / Triangular (3/6-Fold)';
   description: string;
 }
 
 type WallpaperGroupIdAlias = PatternConfig['wallpaperGroup'];
 
 export const WALLPAPER_GROUPS_META: WallpaperGroupMeta[] = [
-  { id: 'p1', code: 'p1', label: 'Translação Pura', family: 'Oblíquo / Retangular', description: 'Apenas repetição simples sem rotação ou espelho' },
-  { id: 'p2', code: 'p2', label: 'Rotação 180°', family: 'Oblíquo / Retangular', description: 'Centros de rotação de 180° (2x)' },
-  { id: 'pm', code: 'pm', label: 'Espelho Paralelo', family: 'Oblíquo / Retangular', description: 'Reflexão simples ao longo de um eixo' },
-  { id: 'pg', code: 'pg', label: 'Deslizamento (Glide)', family: 'Oblíquo / Retangular', description: 'Espelho + deslocamento (passo alternado)' },
-  { id: 'pmm', code: 'pmm', label: 'Espelho Duplo', family: 'Oblíquo / Retangular', description: 'Espelhos horizontal e vertical (4 quadrantes)' },
-  { id: 'pmg', code: 'pmg', label: 'Espelho + Glide', family: 'Oblíquo / Retangular', description: 'Espelhos em um eixo, glides e 180° no outro' },
-  { id: 'pgg', code: 'pgg', label: 'Glide Duplo', family: 'Oblíquo / Retangular', description: 'Dois eixos de glide perpendiculares + 180°' },
-  { id: 'cm', code: 'cm', label: 'Losango Espelhado', family: 'Rômbico', description: 'Espelho + glides diagonais intercalados' },
-  { id: 'cmm', code: 'cmm', label: 'Losango Duplo Espelho', family: 'Rômbico', description: 'Espelhos perpendiculares em malha diamante' },
-  { id: 'p4', code: 'p4', label: 'Catavento (90°)', family: 'Quadrado (4-Fold)', description: 'Rotação de 90° em 4 direções sem espelho' },
-  { id: 'p4m', code: 'p4m', label: 'Caleidoscópio 4x', family: 'Quadrado (4-Fold)', description: 'Rotações de 90° + espelhos ortogonais e diagonais' },
-  { id: 'p4g', code: 'p4g', label: '4x com Espelhos Cruzados', family: 'Quadrado (4-Fold)', description: 'Centros de 90° cercados por espelhos diagonais' },
-  { id: 'p3', code: 'p3', label: 'Triskelion (120°)', family: 'Hexagonal / Triangular (3/6-Fold)', description: 'Rotação de 120° em 3 direções sem espelho' },
-  { id: 'p3m1', code: 'p3m1', label: 'Caleidoscópio 3x (Arestas)', family: 'Hexagonal / Triangular (3/6-Fold)', description: 'Espelhos nos lados dos triângulos equiláteros' },
-  { id: 'p31m', code: 'p31m', label: 'Caleidoscópio 3x (Centros)', family: 'Hexagonal / Triangular (3/6-Fold)', description: 'Espelhos pelos centros com rotações puras entre eles' },
-  { id: 'p6', code: 'p6', label: 'Estrela Giratória (60°)', family: 'Hexagonal / Triangular (3/6-Fold)', description: 'Rotação de 60° em 6 direções sem espelho' },
-  { id: 'p6m', code: 'p6m', label: 'Caleidoscópio 6x', family: 'Hexagonal / Triangular (3/6-Fold)', description: 'Simetria máxima hexagonal (6 rotações + 6 espelhos)' },
+  { id: 'p1', code: 'p1', label: 'Pure Translation', family: 'Oblique / Rectangular', description: 'Simple repetition without rotation or reflection' },
+  { id: 'p2', code: 'p2', label: '180° Rotation', family: 'Oblique / Rectangular', description: '180° rotation centers (2-fold)' },
+  { id: 'pm', code: 'pm', label: 'Parallel Mirror', family: 'Oblique / Rectangular', description: 'Simple reflection along one axis' },
+  { id: 'pg', code: 'pg', label: 'Glide Reflection', family: 'Oblique / Rectangular', description: 'Mirror + translation (alternating step)' },
+  { id: 'pmm', code: 'pmm', label: 'Double Mirror', family: 'Oblique / Rectangular', description: 'Horizontal and vertical mirrors (4 quadrants)' },
+  { id: 'pmg', code: 'pmg', label: 'Mirror + Glide', family: 'Oblique / Rectangular', description: 'Mirrors on one axis, glides and 180° on the other' },
+  { id: 'pgg', code: 'pgg', label: 'Double Glide', family: 'Oblique / Rectangular', description: 'Two perpendicular glide axes + 180°' },
+  { id: 'cm', code: 'cm', label: 'Mirrored Rhombus', family: 'Rhombic', description: 'Interleaved diagonal mirrors and glides' },
+  { id: 'cmm', code: 'cmm', label: 'Double Mirror Rhombus', family: 'Rhombic', description: 'Perpendicular mirrors in a diamond lattice' },
+  { id: 'p4', code: 'p4', label: 'Pinwheel (90°)', family: 'Square (4-Fold)', description: '90° rotation in 4 directions without mirrors' },
+  { id: 'p4m', code: 'p4m', label: '4-Fold Kaleidoscope', family: 'Square (4-Fold)', description: '90° rotations + orthogonal and diagonal mirrors' },
+  { id: 'p4g', code: 'p4g', label: '4-Fold Crossed Mirrors', family: 'Square (4-Fold)', description: '90° centers surrounded by diagonal mirrors' },
+  { id: 'p3', code: 'p3', label: 'Triskelion (120°)', family: 'Hexagonal / Triangular (3/6-Fold)', description: '120° rotation in 3 directions without mirrors' },
+  { id: 'p3m1', code: 'p3m1', label: '3-Fold Kaleidoscope (Edges)', family: 'Hexagonal / Triangular (3/6-Fold)', description: 'Mirrors along equilateral triangle edges' },
+  { id: 'p31m', code: 'p31m', label: '3-Fold Kaleidoscope (Centers)', family: 'Hexagonal / Triangular (3/6-Fold)', description: 'Mirrors through centers with pure rotations between them' },
+  { id: 'p6', code: 'p6', label: 'Spinning Star (60°)', family: 'Hexagonal / Triangular (3/6-Fold)', description: '60° rotation in 6 directions without mirrors' },
+  { id: 'p6m', code: 'p6m', label: '6-Fold Kaleidoscope', family: 'Hexagonal / Triangular (3/6-Fold)', description: 'Maximum hexagonal symmetry (6 rotations + 6 mirrors)' },
 ];
 
 interface WallpaperSpec {

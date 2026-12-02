@@ -23,12 +23,12 @@ import type {
 const MAX_HISTORY = 60;
 
 export const DEFAULT_SWATCHES: ColorSwatch[] = [
-  { id: 'sw-sky', name: 'Azul Céu', hex: '#38bdf8' },
+  { id: 'sw-sky', name: 'Sky Blue', hex: '#38bdf8' },
   { id: 'sw-coral', name: 'Coral', hex: '#f97316' },
-  { id: 'sw-emerald', name: 'Esmeralda', hex: '#10b981' },
-  { id: 'sw-amber', name: 'Dourado', hex: '#fbbf24' },
-  { id: 'sw-violet', name: 'Violeta', hex: '#a78bfa' },
-  { id: 'sw-cream', name: 'Creme', hex: '#f8fafc' },
+  { id: 'sw-emerald', name: 'Emerald', hex: '#10b981' },
+  { id: 'sw-amber', name: 'Amber', hex: '#fbbf24' },
+  { id: 'sw-violet', name: 'Violet', hex: '#a78bfa' },
+  { id: 'sw-cream', name: 'Cream', hex: '#f8fafc' },
 ];
 
 export interface PatternEditorState {
@@ -136,7 +136,7 @@ const INITIAL_STATE: PatternEditorState = {
     valueCheckMode: 'off',
   },
   currentProjectId: null,
-  currentProjectName: 'Novo Pattern',
+  currentProjectName: 'New Pattern',
   isDirty: false,
 };
 
@@ -532,7 +532,7 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
       if (!source) return state;
       const copy = cloneLayer(source);
       copy.id = createLayerId();
-      copy.name = `${source.name} (cópia)`;
+      copy.name = `${source.name} (copy)`;
       copy.transform = {
         ...copy.transform,
         x: copy.transform.x + 16,
@@ -570,7 +570,7 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
       const pasted = cloneLayer(state.clipboardLayer);
       pasted.id = createLayerId();
       pasted.slotId = state.selectedSlotId;
-      pasted.name = `${pasted.name} (colado)`;
+      pasted.name = `${pasted.name} (pasted)`;
       pasted.transform = {
         ...pasted.transform,
         x: pasted.transform.x + 18,
@@ -592,7 +592,7 @@ function reducer(state: PatternEditorState, action: Action): PatternEditorState 
         ...state.config.swatches,
         {
           id,
-          name: action.name ?? `Cor ${state.config.swatches.length + 1}`,
+          name: action.name ?? `Color ${state.config.swatches.length + 1}`,
           hex: action.hex ?? '#ec4899',
         },
       ];

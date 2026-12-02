@@ -8,17 +8,17 @@ interface ColorsPanelProps {
 }
 
 const ESCHER_PALETTES: Array<{ name: string; count: 2 | 3 | 4; colors: string[] }> = [
-  { name: 'Escher Clássico', count: 3, colors: ['#1e3a5f', '#e2c799', '#8c3b2b', '#4f467a'] },
-  { name: 'Répteis', count: 3, colors: ['#2d6a4f', '#e9c46a', '#264653', '#e76f51'] },
-  { name: 'Oceano & Coral', count: 2, colors: ['#1d4e89', '#f79256', '#7dcfb6', '#fbd1a2'] },
-  { name: 'Noite & Ouro', count: 4, colors: ['#1a1f36', '#d4a373', '#3d5a80', '#98c1d9'] },
+  { name: 'Classic Escher', count: 3, colors: ['#1e3a5f', '#e2c799', '#8c3b2b', '#4f467a'] },
+  { name: 'Reptiles', count: 3, colors: ['#2d6a4f', '#e9c46a', '#264653', '#e76f51'] },
+  { name: 'Ocean & Coral', count: 2, colors: ['#1d4e89', '#f79256', '#7dcfb6', '#fbd1a2'] },
+  { name: 'Night & Gold', count: 4, colors: ['#1a1f36', '#d4a373', '#3d5a80', '#98c1d9'] },
 ];
 
 const MOTIF_LABELS: Array<{ id: DemoMotifStyle; label: string }> = [
-  { id: 'rings', label: 'Anéis de Borda' },
-  { id: 'directional', label: 'Direcional' },
-  { id: 'botanical', label: 'Botânico' },
-  { id: 'none', label: 'Nenhum' },
+  { id: 'rings', label: 'Edge Rings' },
+  { id: 'directional', label: 'Directional' },
+  { id: 'botanical', label: 'Botanical' },
+  { id: 'none', label: 'None' },
 ];
 
 /**
@@ -43,7 +43,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
       <div className="section-block">
         <div className="section-title">
           <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Layers size={13} /> Fundo &amp; Polígonos Base
+            <Layers size={13} /> Background &amp; Base Polygons
           </span>
         </div>
 
@@ -55,7 +55,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
           }}
         >
           <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-            Fundo do Canvas
+            Canvas Background
           </span>
           <input
             type="color"
@@ -71,7 +71,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
         </div>
 
         <div className="section-title" style={{ marginTop: 4 }}>
-          <span>Slots de Polígonos ({slots.length})</span>
+          <span>Polygon Slots ({slots.length})</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -96,19 +96,19 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
                       color: e.target.value,
                     })
                   }
-                  title="Cor base deste polígono"
+                  title="Base color for this polygon"
                 />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 12 }}>{slot.name}</div>
                   <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
                     {slot.bezierOutline
-                      ? `${slot.bezierOutline.length} nós Bezier`
-                      : `${slot.polygon.length} vértices`}
+                      ? `${slot.bezierOutline.length} Bezier nodes`
+                      : `${slot.polygon.length} vertices`}
                   </div>
                 </div>
                 {isSelected && (
                   <span className="brand-badge" style={{ fontSize: 10 }}>
-                    Ativo
+                    Active
                   </span>
                 )}
               </div>
@@ -120,7 +120,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
       {/* 2. ALTERNATING COLORING (ESCHER STYLE) */}
       <div className="section-block">
         <div className="section-title">
-          <span>Coloração Alternada (Estilo Escher)</span>
+          <span>Alternating Coloring (Escher Style)</span>
           <button
             className={`btn btn-xs ${config.alternatingColoring ? 'active' : ''}`}
             onClick={() =>
@@ -130,7 +130,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
               })
             }
           >
-            {config.alternatingColoring ? 'Ligada' : 'Desligada'}
+            {config.alternatingColoring ? 'On' : 'Off'}
           </button>
         </div>
 
@@ -153,7 +153,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
                   },
                 })
               }
-              title={`Usar ${cnt} cores alternadas`}
+              title={`Use ${cnt} alternating colors`}
             >
               {cnt}
             </button>
@@ -179,7 +179,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
                       color: e.target.value,
                     })
                   }
-                  title={`Cor alternada ${idx + 1}`}
+                  title={`Alternating color ${idx + 1}`}
                 />
               );
             })}
@@ -222,21 +222,21 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
       {/* 3. GLOBAL LINKED COLOR PALETTE */}
       <div className="section-block">
         <div className="section-title">
-          <span>Paleta Global (Cores Vinculadas)</span>
+          <span>Global Palette (Linked Colors)</span>
           <button
             className="btn btn-xs"
             onClick={() => dispatch({ type: 'ADD_SWATCH' })}
-            title="Adicionar cor à paleta global"
+            title="Add color to global palette"
           >
             <Plus size={11} />
-            <span>Cor</span>
+            <span>Color</span>
           </button>
         </div>
 
         <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.4 }}>
           {selectedLayer && selectedLayer.kind !== 'bitmap'
-            ? 'Clique numa cor para aplicar no preenchimento (Shift+Clique para contorno). Alterar o quadradinho atualiza todas as formas vinculadas juntas.'
-            : 'Editar qualquer cor abaixo atualiza todas as formas vinculadas juntas. Selecione uma forma vetorial na aba Desenho para vincular.'}
+            ? 'Click a swatch to apply Fill (Shift+Click for Stroke). Editing a swatch updates all linked shapes together.'
+            : 'Editing any swatch below updates all linked shapes together. Select a vector layer in the Draw tab to link.'}
         </div>
 
         <div className="swatch-grid">
@@ -263,7 +263,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
                     });
                   }
                 }}
-                title={`${sw.name}: Clique para aplicar no Fill • Shift+Clique para Contorno`}
+                title={`${sw.name}: Click to apply Fill • Shift+Click for Stroke`}
               >
                 <input
                   type="color"
@@ -298,7 +298,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
                       e.stopPropagation();
                       dispatch({ type: 'DELETE_SWATCH', id: sw.id });
                     }}
-                    title="Remover swatch"
+                    title="Remove swatch"
                   >
                     <X size={10} />
                   </button>
@@ -312,7 +312,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ slots }) => {
       {/* 4. DEMO TEST MOTIF */}
       <div className="section-block">
         <div className="section-title">
-          <span>Motivo de Teste (Simetria e Bordas)</span>
+          <span>Test Motif (Symmetry &amp; Edges)</span>
         </div>
         <div className="preset-grid">
           {MOTIF_LABELS.map((m) => (

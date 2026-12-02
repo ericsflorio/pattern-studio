@@ -114,12 +114,12 @@ const PRIMITIVE_TOOLS: readonly PrimitiveKind[] = [
 ];
 
 const PRIMITIVE_NAMES: Record<PrimitiveKind, string> = {
-  rect: 'Retângulo',
-  ellipse: 'Elipse',
-  triangle: 'Triângulo',
-  polygon: 'Polígono',
-  star: 'Estrela',
-  line: 'Linha',
+  rect: 'Rectangle',
+  ellipse: 'Ellipse',
+  triangle: 'Triangle',
+  polygon: 'Polygon',
+  star: 'Star',
+  line: 'Line',
 };
 
 function isPrimitiveTool(t: ActiveTool): t is PrimitiveKind {
@@ -262,11 +262,11 @@ const NODE_MODE_OPTIONS: ReadonlyArray<{
   label: string;
   hint: string;
 }> = [
-  { mode: 'auto-corner', label: 'Quina', hint: 'Quebrado Automático: quina seca sem alças' },
-  { mode: 'free', label: 'Livre', hint: 'Quebrado Assimétrico: alças com ângulo e tamanho independentes' },
-  { mode: 'smooth-symmetric', label: 'Simétrico', hint: 'Suave Simétrico: alças alinhadas com mesmo comprimento' },
-  { mode: 'smooth-aligned', label: 'Alinhado', hint: 'Suave Assimétrico: alças na mesma direção, tamanhos livres' },
-  { mode: 'auto-smooth', label: 'Auto', hint: 'Suave Automático: curvatura calculada pelos vizinhos' },
+  { mode: 'auto-corner', label: 'Corner', hint: 'Auto Corner: sharp corner with no handles' },
+  { mode: 'free', label: 'Free', hint: 'Asymmetric Broken: independent handle angles and lengths' },
+  { mode: 'smooth-symmetric', label: 'Symmetric', hint: 'Smooth Symmetric: aligned handles with equal length' },
+  { mode: 'smooth-aligned', label: 'Aligned', hint: 'Smooth Asymmetric: aligned direction, independent lengths' },
+  { mode: 'auto-smooth', label: 'Auto', hint: 'Auto Smooth: curvature computed from neighbors' },
 ];
 
 export const CanvasViewport: React.FC<CanvasViewportProps> = ({
@@ -767,7 +767,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           const order = slot.rotationalSymmetry ?? 1;
           if (order <= 1) {
             showToast(
-              'As bordas deste tile não permitem rotação interna sem quebrar o encaixe.'
+              'This tile’s edges do not allow internal rotation without breaking alignment.'
             );
             return;
           }
@@ -1738,7 +1738,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           const pathLayer: PathLayer = {
             id: createLayerId('free'),
             slotId: drag.slotId,
-            name: `Traço Livre ${config.layers.length + 1}`,
+            name: `Freehand ${config.layers.length + 1}`,
             visible: true,
             locked: false,
             opacity: 1,
@@ -2152,12 +2152,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       {activeTool === 'pen' && (
         <div className="tool-floating-bar">
           <span>
-            <strong>Caneta Bezier:</strong> Clique para quina • Arraste para curva •
-            Clique no 1º ponto para fechar • <strong>Enter</strong> finaliza
+            <strong>Bezier Pen:</strong> Click for corner • Drag for curve •
+            Click 1st point to close • <strong>Enter</strong> to finish
           </span>
           {penDraft && penDraft.anchors.length >= 2 && (
             <button className="btn btn-xs active" onClick={() => commitPenPath(false)}>
-              Finalizar Aberta
+              Finish Open
             </button>
           )}
         </div>
@@ -2166,7 +2166,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       {activeTool === 'freehand' && (
         <div className="tool-floating-bar">
           <span>
-            <strong>Mão Livre → Bezier:</strong> Suavização
+            <strong>Freehand → Bezier:</strong> Smoothing
           </span>
           <input
             type="range"
@@ -2190,7 +2190,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         <div className="tool-floating-bar node-mode-bar">
           {selectedPathLayer ? (
             <>
-              <span className="node-mode-label">Nó:</span>
+              <span className="node-mode-label">Node:</span>
               {NODE_MODE_OPTIONS.map((opt) => (
                 <button
                   key={opt.mode}
@@ -2208,23 +2208,23 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               <button
                 className="btn btn-xs"
                 onClick={handleLayerAddNode}
-                title="Inserir novo nó na curva selecionada"
+                title="Insert new node on selected curve"
               >
-                + Nó
+                + Node
               </button>
               <button
                 className="btn btn-xs"
                 disabled={!canDeleteLayerNode}
                 onClick={handleLayerDeleteNode}
-                title="Deletar o nó selecionado (Del)"
+                title="Delete selected node (Del)"
               >
-                - Deletar
+                - Del
               </button>
             </>
           ) : (
             <span>
-              <strong>Editar Nós (A):</strong> Selecione uma curva Bezier ou traço
-              para editar seus nós e modos de alça
+              <strong>Edit Nodes (A):</strong> Select a Bezier curve or stroke to edit
+              nodes and handle modes
             </span>
           )}
         </div>
@@ -2234,7 +2234,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         <div className="tool-floating-bar node-mode-bar">
           {config.category === 'escher' ? (
             <>
-              <span className="node-mode-label">Nó Escher:</span>
+              <span className="node-mode-label">Escher:</span>
               {NODE_MODE_OPTIONS.map((opt) => (
                 <button
                   key={opt.mode}
@@ -2253,22 +2253,22 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 className="btn btn-xs"
                 disabled={!selectedEscherGuide}
                 onClick={handleEscherAddNode}
-                title="Adicionar novo nó na aresta selecionada"
+                title="Insert new node on selected edge"
               >
-                + Nó
+                + Node
               </button>
               <button
                 className="btn btn-xs"
                 disabled={!canDeleteEscherNode}
                 onClick={handleEscherDeleteNode}
-                title="Deletar o nó interior selecionado (Del)"
+                title="Delete selected interior node (Del)"
               >
-                - Deletar
+                - Del
               </button>
               {selectedEscherAnchorPos && (
                 <>
                   <span className="node-mode-sep" />
-                  <label className="escher-num-label" title="Posição ao longo da aresta (0 a 1) — segure Shift ao arrastar para snap">
+                  <label className="escher-num-label" title="Position along edge (0 to 1) — hold Shift while dragging for snap">
                     <span>t</span>
                     <input
                       type="number"
@@ -2282,7 +2282,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                       }
                     />
                   </label>
-                  <label className="escher-num-label" title="Deslocamento perpendicular à aresta — segure Shift ao arrastar para snap">
+                  <label className="escher-num-label" title="Perpendicular offset from edge — hold Shift while dragging for snap">
                     <span>n</span>
                     <input
                       type="number"
@@ -2301,7 +2301,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               {!selectedEscherAnchorPos && selectedEscherVertexNorm && (
                 <>
                   <span className="node-mode-sep" />
-                  <label className="escher-num-label" title="Posição X normalizada do vértice — segure Shift ao arrastar para snap">
+                  <label className="escher-num-label" title="Normalized vertex X — hold Shift while dragging for snap">
                     <span>◇ X</span>
                     <input
                       type="number"
@@ -2313,7 +2313,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                       }
                     />
                   </label>
-                  <label className="escher-num-label" title="Posição Y normalizada do vértice — segure Shift ao arrastar para snap">
+                  <label className="escher-num-label" title="Normalized vertex Y — hold Shift while dragging for snap">
                     <span>Y</span>
                     <input
                       type="number"
@@ -2340,9 +2340,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             </>
           ) : (
             <span>
-              <strong>Modo Escher:</strong> Selecione um padrão <strong>Escher</strong> na
-              aba <strong>Malha</strong> à direita para esculpir tesselações de bordas
-              pareadas!
+              <strong>Escher Mode:</strong> Select an <strong>Escher</strong> pattern in
+              the <strong>Mesh</strong> tab on the right to sculpt paired edges!
             </span>
           )}
         </div>
@@ -2351,21 +2350,21 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       {activeTool === 'tile-rotate' && (
         <div className="tool-floating-bar node-mode-bar">
           <span>
-            <strong>Girar Tile (W):</strong> Clique gira +1 passo •{' '}
-            <strong>Shift+Clique</strong> -1 • <strong>Alt+Clique</strong> reseta
+            <strong>Rotate Tile (W):</strong> Click +1 step •{' '}
+            <strong>Shift+Click</strong> -1 • <strong>Alt+Click</strong> reset
           </span>
           {Object.keys(config.tileRotation.overrides).length > 0 && (
             <>
               <span className="node-mode-sep" />
               <span className="mono" style={{ fontSize: 10.5, color: '#fbbf24' }}>
-                {Object.keys(config.tileRotation.overrides).length} ajuste(s)
+                {Object.keys(config.tileRotation.overrides).length} override(s)
               </span>
               <button
                 className="btn btn-xs"
                 onClick={() => dispatch({ type: 'CLEAR_ALL_TILE_OVERRIDES' })}
-                title="Limpar todos os cliques individuais de rotação"
+                title="Clear all individual tile rotation overrides"
               >
-                Limpar Ajustes
+                Clear
               </button>
             </>
           )}
@@ -2395,7 +2394,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           <>
             <span style={{ color: 'var(--border-strong)' }}>|</span>
             <span>
-              Camada: <strong>{selectedLayer.name}</strong>
+              Layer: <strong>{selectedLayer.name}</strong>
             </span>
           </>
         )}
@@ -2409,9 +2408,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
       {isDragOver && (
         <div className="drop-overlay">
-          <span>Solte a imagem PNG / JPG / WebP aqui</span>
+          <span>Drop PNG / JPG / WebP image here</span>
           <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-            Templates do Pattern Studio encaixam 1:1 automaticamente
+            Pattern Studio templates auto-align 1:1
           </span>
         </div>
       )}

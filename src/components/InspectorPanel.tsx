@@ -43,15 +43,15 @@ type BrowseCategory = 'grids' | 'multi' | 'escher';
 type BrowseGridSubmode = 'wallpaper' | 'base-grid';
 
 const MULTI_GROUP_TITLES: Record<MultiPolygonGroup, string> = {
-  archimedean: '8 Tesselações Arquimedianas',
-  'classical-dual': 'Pentagonais, Duais & Islâmicos',
-  'quasi-periodic': 'Quasi-Periódicos (Penrose)',
+  archimedean: '8 Archimedean Tessellations',
+  'classical-dual': 'Pentagonal, Dual & Islamic',
+  'quasi-periodic': 'Quasi-Periodic (Penrose)',
 };
 
 const ESCHER_GROUP_TITLES: Record<EscherPresetGroup, string> = {
-  square: 'Quadrados Escher',
-  'hex-tri': 'Hexágonos & Triângulos Escher',
-  multi: 'Multi-Polígono Escher',
+  square: 'Escher Squares',
+  'hex-tri': 'Escher Hexagons & Triangles',
+  multi: 'Escher Multi-Polygon',
 };
 
 function getBrowseCategory(category: PatternConfig['category']): BrowseCategory {
@@ -63,7 +63,7 @@ function getBrowseCategory(category: PatternConfig['category']): BrowseCategory 
 function getActiveCategoryBadge(config: PatternConfig): string {
   if (config.category === 'escher') return 'Escher';
   if (config.category === 'multi-polygon') return 'Multi';
-  return config.useWallpaperPreset ? 'Wallpaper' : 'Grid Base';
+  return config.useWallpaperPreset ? 'Wallpaper' : 'Base Grid';
 }
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
@@ -155,21 +155,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           onClick={() => setActiveTab('mesh')}
         >
           <Grid size={13} />
-          <span>Malha</span>
+          <span>Mesh</span>
         </button>
         <button
           className={`tab-btn ${activeTab === 'draw' ? 'active' : ''}`}
           onClick={() => setActiveTab('draw')}
         >
           <PenTool size={13} />
-          <span>Desenho</span>
+          <span>Draw</span>
         </button>
         <button
           className={`tab-btn ${activeTab === 'colors' ? 'active' : ''}`}
           onClick={() => setActiveTab('colors')}
         >
           <Palette size={13} />
-          <span>Cores</span>
+          <span>Colors</span>
         </button>
       </div>
 
@@ -196,7 +196,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     color: 'var(--text-muted)',
                   }}
                 >
-                  Padrão Ativo
+                  Active Pattern
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                   {isViewingOtherCategory && (
@@ -209,9 +209,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         setBrowseGridSubmode(activeGridSubmode);
                         setIsCatalogOpen(true);
                       }}
-                      title="Voltar a lista para a categoria do padrão ativo"
+                      title="Return catalog to the active pattern's category"
                     >
-                      Ver atual
+                      Show active
                     </button>
                   )}
                   <span className="brand-badge" style={{ fontSize: 10, padding: '1px 7px' }}>
@@ -238,12 +238,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 style={{ cursor: 'pointer', userSelect: 'none' }}
                 onClick={() => setIsCatalogOpen((prev) => !prev)}
               >
-                <span>Escolher Padrão</span>
+                <span>Choose Pattern</span>
                 <button
                   type="button"
                   className="icon-btn"
                   style={{ padding: 2 }}
-                  aria-label={isCatalogOpen ? 'Recolher catálogo' : 'Expandir catálogo'}
+                  aria-label={isCatalogOpen ? 'Collapse catalog' : 'Expand catalog'}
                 >
                   {isCatalogOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 </button>
@@ -294,7 +294,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         }`}
                         onClick={() => setBrowseGridSubmode('base-grid')}
                       >
-                        Grid Base (9)
+                        Base Grid (9)
                       </button>
                     </div>
                   )}
@@ -511,50 +511,49 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             {/* CONTEXTUAL ESCHER SCULPTING CONTROLS (driven by active config) */}
             {config.category === 'escher' && (
               <div className="section-block">
-                <div className="section-title">Esculpir Arestas Pareadas</div>
+                <div className="section-title">Sculpt Paired Edges</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button
                     className={`btn btn-xs ${state.activeTool === 'escher' ? 'active' : ''}`}
                     style={{ flex: 1 }}
                     onClick={() => dispatch({ type: 'SET_TOOL', tool: 'escher' })}
-                    title="Ativar ferramenta de esculpir bordas Escher (E)"
+                    title="Activate Escher edge sculpting tool (E)"
                   >
                     <Puzzle size={12} />
-                    <span>Esculpir Bordas (E)</span>
+                    <span>Sculpt Edges (E)</span>
                   </button>
                   <button
                     className="btn btn-xs"
                     onClick={() => dispatch({ type: 'RANDOMIZE_ESCHER_EDGES' })}
-                    title="Gerar variação orgânica aleatória nas bordas"
+                    title="Generate random organic edge variation"
                   >
                     <Dices size={12} />
-                    <span>Orgânica</span>
+                    <span>Organic</span>
                   </button>
                   <button
                     className="btn btn-xs"
                     onClick={() => dispatch({ type: 'RESET_ESCHER_EDGES' })}
-                    title="Voltar todas as bordas para linhas retas"
+                    title="Reset all edges back to straight lines"
                   >
                     <RotateCcw size={12} />
-                    <span>Retas</span>
+                    <span>Straight</span>
                   </button>
                   {hasAnyMovableEscherVertex(config.escherPreset) && (
                     <button
                       className="btn btn-xs"
                       disabled={!config.escherVertices?.[config.escherPreset]}
                       onClick={() => dispatch({ type: 'RESET_ESCHER_VERTICES' })}
-                      title="Restaurar posição original dos vértices do polígono"
+                      title="Restore original polygon vertex positions"
                     >
                       <RotateCcw size={12} />
-                      <span>Vértices</span>
+                      <span>Vertices</span>
                     </button>
                   )}
                 </div>
                 <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.4 }}>
-                  Arraste os nós/alças livremente ou os losangos dourados (◇) para
-                  deformar a geometria base do tile. Use os botões flutuantes no topo
-                  para escolher o modo de cada nó (Quina, Livre, Simétrico, Alinhado,
-                  Auto) ou puxe a alça pontilhada de qualquer vértice!
+                  Drag nodes/handles freely or drag the gold diamonds (◇) to deform the
+                  base tile geometry. Hold Shift while dragging for snap, or use the top
+                  bar to edit node modes and exact coordinates!
                 </div>
               </div>
             )}
@@ -562,9 +561,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             {/* QUASI-PERIODIC NOTICE (driven by active config) */}
             {!isPeriodic && (
               <div className="notice-box">
-                <strong>Modo Quasi-Periódico (Penrose):</strong> Este padrão nunca se
-                repete igualmente no plano. Ele exportará em PNG/SVG em qualquer tamanho,
-                mas não gera um módulo retangular repetível infinito.
+                <strong>Quasi-Periodic Mode (Penrose):</strong> This pattern never repeats
+                identically across the plane. It exports to PNG/SVG at any size, but does
+                not produce an infinite rectangular repeat tile.
               </div>
             )}
 
@@ -587,18 +586,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 );
                 const overrideCount = Object.keys(config.tileRotation.overrides).length;
                 const ruleOptions: Array<{ id: TileRotationRuleMode; label: string }> = [
-                  { id: 'none', label: 'Nenhuma' },
-                  { id: 'checker', label: 'Xadrez' },
-                  { id: 'sequence', label: 'Sequência' },
-                  { id: 'matrix', label: 'Matriz' },
-                  { id: 'random-seed', label: 'Aleatório' },
+                  { id: 'none', label: 'None' },
+                  { id: 'checker', label: 'Checker' },
+                  { id: 'sequence', label: 'Sequence' },
+                  { id: 'matrix', label: 'Matrix' },
+                  { id: 'random-seed', label: 'Random' },
                 ];
 
                 return (
                   <div className="section-block">
                     <div className="section-title">
                       <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <RotateCw size={12} /> Rotação Interna de Tiles
+                        <RotateCw size={12} /> Internal Tile Rotation
                       </span>
                       <button
                         className={`btn btn-xs ${
@@ -606,17 +605,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         }`}
                         disabled={rotatableSlots.length === 0}
                         onClick={() => dispatch({ type: 'SET_TOOL', tool: 'tile-rotate' })}
-                        title="Ativar ferramenta Girar Tile Individualmente (W)"
+                        title="Activate Rotate Individual Tile tool (W)"
                       >
                         <RotateCw size={11} />
-                        <span>Girar (W)</span>
+                        <span>Rotate (W)</span>
                       </button>
                     </div>
 
                     {rotatableSlots.length === 0 ? (
                       <div className="notice-box" style={{ fontSize: 10.5 }}>
-                        As bordas deste padrão não possuem simetria rotacional — girar o
-                        tile quebraria o encaixe nas junções.
+                        This pattern's edges have no rotational symmetry — rotating a tile
+                        would break edge alignment.
                       </div>
                     ) : (
                       <>
@@ -624,9 +623,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           {rotatableSlots
                             .map(
                               (s) =>
-                                `${s.name}: passos de ${Math.round(
+                                `${s.name}: ${Math.round(
                                   360 / (s.rotationalSymmetry ?? 1)
-                                )}°`
+                                )}° steps`
                             )
                             .join(' • ')}
                         </div>
@@ -634,7 +633,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         {rotatableSlots.length >= 2 && (
                           <div className="control-row">
                             <div className="control-header">
-                              <span>Aplicar Regra em</span>
+                              <span>Apply Rule To</span>
                             </div>
                             <select
                               className="select-input"
@@ -646,7 +645,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 })
                               }
                             >
-                              <option value="all">Todos os polígonos simétricos</option>
+                              <option value="all">All symmetric polygons</option>
                               {rotatableSlots.map((s) => (
                                 <option key={s.id} value={s.id}>
                                   {s.name} ({Math.round(360 / (s.rotationalSymmetry ?? 1))}°)
@@ -678,7 +677,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         {config.tileRotation.rule === 'checker' && (
                           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                             <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                              Alternar por:
+                              Alternate by:
                             </span>
                             <button
                               className={`btn btn-xs ${
@@ -691,7 +690,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 })
                               }
                             >
-                              +{stepDeg}° (1 passo)
+                              +{stepDeg}° (1 step)
                             </button>
                             {primaryOrder >= 4 && primaryOrder % 2 === 0 && (
                               <button
@@ -707,7 +706,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                   })
                                 }
                               >
-                                180° (Meia-volta)
+                                180° (Half-turn)
                               </button>
                             )}
                           </div>
@@ -717,7 +716,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           <div className="preset-grid">
                             <div className="control-row">
                               <div className="control-header">
-                                <span>Passo X</span>
+                                <span>Step X</span>
                                 <span className="mono">{config.tileRotation.stepX}</span>
                               </div>
                               <input
@@ -736,7 +735,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             </div>
                             <div className="control-row">
                               <div className="control-header">
-                                <span>Passo Y</span>
+                                <span>Step Y</span>
                                 <span className="mono">{config.tileRotation.stepY}</span>
                               </div>
                               <input
@@ -765,7 +764,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 }`}
                                 onClick={() => dispatch({ type: 'SET_MATRIX_SIZE', size: 2 })}
                               >
-                                Bloco 2x2
+                                2x2 Block
                               </button>
                               <button
                                 className={`btn btn-xs ${
@@ -773,7 +772,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 }`}
                                 onClick={() => dispatch({ type: 'SET_MATRIX_SIZE', size: 3 })}
                               >
-                                Bloco 3x3
+                                3x3 Block
                               </button>
                             </div>
 
@@ -800,7 +799,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                           order: primaryOrder,
                                         })
                                       }
-                                      title={`Girar +${stepDeg}°`}
+                                      title={`Rotate +${stepDeg}°`}
                                     >
                                       <RotateCw size={11} />
                                       <span className="mono">{deg}°</span>
@@ -818,7 +817,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                               axis: 'x',
                                             })
                                           }
-                                          title="Espelhar horizontalmente"
+                                          title="Flip horizontally"
                                         >
                                           <FlipHorizontal size={11} />
                                         </button>
@@ -833,7 +832,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                               axis: 'y',
                                             })
                                           }
-                                          title="Espelhar verticalmente"
+                                          title="Flip vertically"
                                         >
                                           <FlipVertical size={11} />
                                         </button>
@@ -878,10 +877,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                   patch: { seed: Math.floor(Math.random() * 9999) + 1 },
                                 })
                               }
-                              title="Sortear nova seed estilo Truchet"
+                              title="Roll a new Truchet-style random seed"
                             >
                               <Dices size={11} />
-                              <span>Sortear</span>
+                              <span>Randomize</span>
                             </button>
                             {anyAxisSym && (
                               <button
@@ -896,9 +895,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                     },
                                   })
                                 }
-                                title="Permitir espelhamento aleatório além de rotações"
+                                title="Allow random mirroring in addition to rotations"
                               >
-                                Espelhar
+                                Mirror
                               </button>
                             )}
                           </div>
@@ -914,13 +913,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             }}
                           >
                             <span style={{ fontSize: 10.5, color: '#fbbf24' }}>
-                              {overrideCount} clique(s) individuais ativos
+                              {overrideCount} manual override(s) active
                             </span>
                             <button
                               className="btn btn-xs"
                               onClick={() => dispatch({ type: 'CLEAR_ALL_TILE_OVERRIDES' })}
                             >
-                              Limpar Cliques
+                              Clear Overrides
                             </button>
                           </div>
                         )}
@@ -932,11 +931,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
             {/* GEOMETRIC PARAMETERS */}
             <div className="section-block">
-              <div className="section-title">Parâmetros da Malha</div>
+              <div className="section-title">Mesh Parameters</div>
 
               <div className="control-row">
                 <div className="control-header">
-                  <span>Tamanho Base</span>
+                  <span>Base Size</span>
                   <span className="mono">{config.tileSize} px</span>
                 </div>
                 <input
@@ -957,7 +956,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               {showAspectSlider && (
                 <div className="control-row">
                   <div className="control-header">
-                    <span>Proporção (Altura / Largura)</span>
+                    <span>Aspect Ratio (Height / Width)</span>
                     <span className="mono">{config.aspectRatio.toFixed(2)}x</span>
                   </div>
                   <input
@@ -979,7 +978,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               {showBrickSlider && (
                 <div className="control-row">
                   <div className="control-header">
-                    <span>Deslocamento Tijolo</span>
+                    <span>Brick Offset</span>
                     <span className="mono">{Math.round(config.brickOffset * 100)}%</span>
                   </div>
                   <input
@@ -1021,7 +1020,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               {showAngleSlider && (
                 <div className="control-row">
                   <div className="control-header">
-                    <span>Ângulo da Malha</span>
+                    <span>Grid Angle</span>
                     <span className="mono">{config.shearAngleDeg}°</span>
                   </div>
                   <input
@@ -1043,7 +1042,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               {isPenrose && (
                 <div className="control-row">
                   <div className="control-header">
-                    <span>Gerações Penrose</span>
+                    <span>Penrose Generations</span>
                     <span className="mono">{config.penroseGenerations}</span>
                   </div>
                   <input
@@ -1064,17 +1063,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               <div className="control-row" style={{ marginTop: 4 }}>
                 <div className="control-header">
-                  <span>Alcance da Grade (Desempenho)</span>
+                  <span>Grid Extent (Performance)</span>
                   <span className="mono">
-                    {config.patternExtent === 0 ? 'Infinito' : `±${config.patternExtent}`}
+                    {config.patternExtent === 0 ? 'Infinite' : `±${config.patternExtent}`}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: 5 }}>
                   {[
-                    { label: 'Compacto (±5)', val: 5 },
-                    { label: 'Padrão (±10)', val: 10 },
-                    { label: 'Amplo (±16)', val: 16 },
-                    { label: 'Infinito', val: 0 },
+                    { label: 'Compact (±5)', val: 5 },
+                    { label: 'Default (±10)', val: 10 },
+                    { label: 'Wide (±16)', val: 16 },
+                    { label: 'Infinite', val: 0 },
                   ].map((opt) => (
                     <button
                       key={opt.val}
@@ -1085,7 +1084,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       onClick={() =>
                         dispatch({ type: 'SET_PATTERN_EXTENT', extent: opt.val })
                       }
-                      title="Limita quantos tiles são desenhados ao redor do centro (evita lentidão no zoom out; a exportação sempre preenche tudo)"
+                      title="Limits how many tiles are drawn around center (prevents lag on zoom out; exports always fill everything)"
                     >
                       {opt.label}
                     </button>

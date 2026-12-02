@@ -73,7 +73,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
       const bitmapLayer: BitmapLayer = {
         id: createLayerId('bmp'),
         slotId: targetSlot.id,
-        name: loaded.fileName.replace(/\.[^.]+$/, '') || 'Arte Photoshop',
+        name: loaded.fileName.replace(/\.[^.]+$/, '') || 'Photoshop Art',
         visible: true,
         locked: false,
         opacity: 1,
@@ -106,7 +106,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
     const bitmapLayer: BitmapLayer = {
       id: createLayerId('bmp'),
       slotId: selectedSlotId,
-      name: loaded.fileName.replace(/\.[^.]+$/, '') || 'Imagem',
+      name: loaded.fileName.replace(/\.[^.]+$/, '') || 'Image',
       visible: true,
       locked: false,
       opacity: 1,
@@ -198,7 +198,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
       {slots.length > 1 && (
         <div className="section-block">
           <div className="section-title">
-            <span>Slot Ativo</span>
+            <span>Active Slot</span>
           </div>
           <div className="slot-chip-row">
             {slots.map((slot) => {
@@ -210,7 +210,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                   type="button"
                   className={`btn btn-xs ${isSelected ? 'active' : ''}`}
                   onClick={() => dispatch({ type: 'SELECT_SLOT', slotId: slot.id })}
-                  title={`Desenhar e editar no slot ${slot.name}`}
+                  title={`Draw and edit in slot ${slot.name}`}
                 >
                   <span
                     style={{
@@ -233,7 +233,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
       {/* 1. LAYERS LIST & BITMAP IMPORT */}
       <div className="section-block">
         <div className="section-title">
-          <span>Camadas ({config.layers.length})</span>
+          <span>Layers ({config.layers.length})</span>
           <span className="mono" style={{ fontSize: 10 }}>
             Slot: {slotName(selectedSlotId)}
           </span>
@@ -243,18 +243,18 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
           <button
             className="btn btn-xs"
             onClick={() => autoImportInputRef.current?.click()}
-            title="Importa PNG editado no Photoshop encaixando 1:1 automaticamente no tile (mesmo sem metadados)"
+            title="Import a Photoshop-edited PNG auto-aligned 1:1 to the tile (even without metadata)"
           >
             <Scan size={12} />
-            <span>Reimportar (1:1)</span>
+            <span>Reimport (1:1)</span>
           </button>
           <button
             className="btn btn-xs"
             onClick={() => freeImportInputRef.current?.click()}
-            title="Inserir qualquer PNG/JPG/WebP externa com posição e escala livres"
+            title="Insert any external PNG/JPG/WebP with free position and scale"
           >
             <Image size={12} />
-            <span>Imagem Livre</span>
+            <span>Free Image</span>
           </button>
         </div>
 
@@ -270,8 +270,8 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
               lineHeight: 1.45,
             }}
           >
-            Nenhuma forma ou imagem ainda. Desenhe com as ferramentas à esquerda ou
-            arraste uma imagem PNG/JPG direto para o canvas!
+            No shapes or images yet. Draw with the tools on the left or drag a
+            PNG/JPG image directly onto the canvas!
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -343,9 +343,9 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                       {layer.kind === 'bitmap'
                         ? layer.autoAligned
                           ? 'Bitmap 1:1'
-                          : 'Bitmap Livre'
+                          : 'Free Bitmap'
                         : layer.kind === 'path'
-                        ? `${layer.anchors.length} nós`
+                        ? `${layer.anchors.length} nodes`
                         : layer.primitive}
                     </div>
                   </div>
@@ -363,7 +363,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                           patch: { visible: !layer.visible },
                         })
                       }
-                      title={layer.visible ? 'Ocultar camada' : 'Mostrar camada'}
+                      title={layer.visible ? 'Hide layer' : 'Show layer'}
                     >
                       {layer.visible ? <Eye size={12} /> : <EyeOff size={12} />}
                     </button>
@@ -376,7 +376,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                           patch: { locked: !layer.locked },
                         })
                       }
-                      title={layer.locked ? 'Destravar' : 'Travar'}
+                      title={layer.locked ? 'Unlock' : 'Lock'}
                     >
                       {layer.locked ? <Lock size={12} /> : <Unlock size={12} />}
                     </button>
@@ -389,7 +389,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                           direction: 'up',
                         })
                       }
-                      title="Mover para cima"
+                      title="Move up"
                     >
                       <ArrowUp size={12} />
                     </button>
@@ -402,7 +402,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                           direction: 'down',
                         })
                       }
-                      title="Mover para baixo"
+                      title="Move down"
                     >
                       <ArrowDown size={12} />
                     </button>
@@ -411,7 +411,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                       onClick={() =>
                         dispatch({ type: 'DUPLICATE_LAYER', layerId: layer.id })
                       }
-                      title="Duplicar (Ctrl+D)"
+                      title="Duplicate (Ctrl+D)"
                     >
                       <Copy size={12} />
                     </button>
@@ -420,7 +420,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                       onClick={() =>
                         dispatch({ type: 'DELETE_LAYER', layerId: layer.id })
                       }
-                      title="Excluir (Del)"
+                      title="Delete (Del)"
                     >
                       <Trash2 size={12} />
                     </button>
@@ -436,15 +436,15 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
       {selectedLayer && (
         <div className="section-block">
           <div className="section-title">
-            <span>Objeto Selecionado</span>
+            <span>Selected Object</span>
             {selectedLayer.kind === 'path' && (
               <button
                 className={`btn btn-xs ${state.activeTool === 'node' ? 'active' : ''}`}
                 onClick={() => dispatch({ type: 'SET_TOOL', tool: 'node' })}
-                title="Editar pontos e alças Bezier (Atalho: A)"
+                title="Edit Bezier nodes and handles (Shortcut: A)"
               >
                 <Spline size={11} />
-                <span>Editar Nós</span>
+                <span>Edit Nodes</span>
               </button>
             )}
           </div>
@@ -455,7 +455,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
               className="text-input"
               value={selectedLayer.name}
               onChange={(e) => updateLayer({ name: e.target.value })}
-              placeholder="Nome da camada"
+              placeholder="Layer name"
             />
             <select
               className="select-input"
@@ -502,7 +502,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                       textOverflow: 'ellipsis',
                     }}
                   >
-                    {selectedLayer.fileName ?? 'Imagem'}
+                    {selectedLayer.fileName ?? 'Image'}
                   </div>
                   <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
                     {selectedLayer.naturalWidth} × {selectedLayer.naturalHeight} px
@@ -515,25 +515,25 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                   className="btn btn-xs"
                   style={{ flex: 1 }}
                   onClick={() => replaceInputRef.current?.click()}
-                  title="Troca o arquivo de imagem mantendo posição, escala, rotação e opacidade"
+                  title="Swap image file while keeping position, scale, rotation, and opacity"
                 >
                   <RefreshCw size={12} />
-                  <span>Substituir Imagem (Hot-Swap)</span>
+                  <span>Replace Image (Hot-Swap)</span>
                 </button>
                 <button
                   className={`btn btn-xs ${selectedLayer.autoAligned ? 'active' : ''}`}
                   onClick={() =>
                     updateLayer({ autoAligned: !selectedLayer.autoAligned })
                   }
-                  title="Travar ou liberar ajuste manual de posição/escala"
+                  title="Lock or unlock manual position/scale adjustments"
                 >
-                  {selectedLayer.autoAligned ? 'Travado 1:1' : 'Livre'}
+                  {selectedLayer.autoAligned ? 'Locked 1:1' : 'Free'}
                 </button>
               </div>
 
               <div className="control-row">
                 <div className="control-header">
-                  <span>Encaixar 1:1 com Sangria</span>
+                  <span>Fit 1:1 with Bleed</span>
                   <span className="mono">
                     {Math.round((selectedLayer.bleedRatio ?? config.exportBleedRatio) * 100)}%
                   </span>
@@ -567,7 +567,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
           {/* Opacity */}
           <div className="control-row">
             <div className="control-header">
-              <span>Opacidade</span>
+              <span>Opacity</span>
               <span className="mono">{Math.round(selectedLayer.opacity * 100)}%</span>
             </div>
             <input
@@ -603,14 +603,14 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                       updateLayer({ fillEnabled: !selectedLayer.fillEnabled })
                     }
                   >
-                    Preenchimento: {selectedLayer.fillEnabled ? 'Sim' : 'Não'}
+                    Fill: {selectedLayer.fillEnabled ? 'Yes' : 'No'}
                   </button>
 
                   {selectedLayer.fillEnabled && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       {selectedLayer.fillSwatchId && (
                         <span className="brand-badge" style={{ fontSize: 9.5 }}>
-                          Vinculada
+                          Linked
                         </span>
                       )}
                       <input
@@ -643,7 +643,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                     updateLayer({ strokeEnabled: !selectedLayer.strokeEnabled })
                   }
                 >
-                  Contorno: {selectedLayer.strokeEnabled ? 'Sim' : 'Não'}
+                    Stroke: {selectedLayer.strokeEnabled ? 'Yes' : 'No'}
                 </button>
 
                 {selectedLayer.strokeEnabled && (
@@ -679,9 +679,9 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
 
               {/* Quick linked swatches strip */}
               {config.swatches.length > 0 && (
-                <div className="quick-swatch-row" title="Clique = Preenchimento • Shift+Clique = Contorno">
+                <div className="quick-swatch-row" title="Click = Fill • Shift+Click = Stroke">
                   <span style={{ fontSize: 10.5, color: 'var(--text-muted)', marginRight: 2 }}>
-                    Paleta:
+                    Palette:
                   </span>
                   {config.swatches.map((sw) => {
                     const isLinked =
@@ -708,7 +708,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                             });
                           }
                         }}
-                        title={`${sw.name}: Clique = Preenchimento • Shift+Clique = Contorno`}
+                        title={`${sw.name}: Click = Fill • Shift+Click = Stroke`}
                       />
                     );
                   })}
@@ -724,7 +724,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
               <div className="control-row">
                 <div className="control-header">
                   <span>
-                    {selectedLayer.primitive === 'star' ? 'Pontas' : 'Lados'}
+                    {selectedLayer.primitive === 'star' ? 'Points' : 'Sides'}
                   </span>
                   <span className="mono">{selectedLayer.sides ?? 5}</span>
                 </div>
@@ -745,7 +745,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
             selectedLayer.primitive === 'star' && (
               <div className="control-row">
                 <div className="control-header">
-                  <span>Raio Interno da Estrela</span>
+                  <span>Star Inner Radius</span>
                   <span className="mono">
                     {Math.round((selectedLayer.innerRadiusRatio ?? 0.45) * 100)}%
                   </span>
@@ -770,7 +770,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                 style={{ flex: 1 }}
                 onClick={() => updateLayer({ closed: !selectedLayer.closed })}
               >
-                {selectedLayer.closed ? 'Caminho Fechado' : 'Caminho Aberto'}
+                {selectedLayer.closed ? 'Closed Path' : 'Open Path'}
               </button>
             </div>
           )}
@@ -787,10 +787,10 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                   },
                 })
               }
-              title="Espelhar horizontalmente"
+              title="Flip horizontally"
             >
               <FlipHorizontal size={11} />
-              <span>Esp. H</span>
+              <span>Flip H</span>
             </button>
             <button
               className="btn btn-xs"
@@ -802,10 +802,10 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                   },
                 })
               }
-              title="Espelhar verticalmente"
+              title="Flip vertically"
             >
               <FlipVertical size={11} />
-              <span>Esp. V</span>
+              <span>Flip V</span>
             </button>
             <button
               className="btn btn-xs"
@@ -814,10 +814,10 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                   transform: { ...selectedLayer.transform, x: 0, y: 0 },
                 })
               }
-              title="Centralizar forma no centro do Tile"
+              title="Center shape in tile"
             >
               <Target size={11} />
-              <span>Centro</span>
+              <span>Center</span>
             </button>
             <button
               className="btn btn-xs"
@@ -831,7 +831,7 @@ export const LayersAndColorsPanel: React.FC<LayersAndColorsPanelProps> = ({
                   },
                 })
               }
-              title="Resetar rotação"
+              title="Reset rotation"
             >
               <RotateCcw size={11} />
               <span>0°</span>

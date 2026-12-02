@@ -100,7 +100,7 @@ const StudioWorkspace: React.FC = () => {
           dispatch({
             type: 'LOAD_PROJECT',
             projectId: draft.projectId,
-            name: draft.projectName || 'Novo Pattern',
+            name: draft.projectName || 'New Pattern',
             config: normalized,
             markClean: Boolean(draft.projectId),
           });
@@ -137,7 +137,7 @@ const StudioWorkspace: React.FC = () => {
   const handleQuickSave = useCallback(async () => {
     try {
       const id = state.currentProjectId ?? createProjectId();
-      const name = state.currentProjectName.trim() || 'Novo Pattern';
+      const name = state.currentProjectName.trim() || 'New Pattern';
       const now = Date.now();
       const thumbnailDataUrl = await generateProjectThumbnail(state.config);
 
@@ -158,9 +158,9 @@ const StudioWorkspace: React.FC = () => {
         name,
         isDirty: false,
       });
-      notify(`Projeto "${name}" salvo na biblioteca!`);
+      notify(`Project "${name}" saved to library!`);
     } catch {
-      notify('Erro ao salvar projeto na biblioteca local.');
+      notify('Failed to save project to local library.');
     }
   }, [state.config, state.currentProjectId, state.currentProjectName, dispatch, notify]);
 

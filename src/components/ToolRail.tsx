@@ -29,25 +29,25 @@ interface ToolButtonDef {
 }
 
 const NAV_TOOLS: ToolButtonDef[] = [
-  { id: 'select', label: 'Selecionar / Transformar', shortcut: 'V', icon: <MousePointer2 size={17} /> },
-  { id: 'node', label: 'Editar Nós Bezier', shortcut: 'A', icon: <Spline size={17} /> },
-  { id: 'escher', label: 'Esculpir Borda Escher', shortcut: 'E', icon: <Puzzle size={17} /> },
-  { id: 'tile-rotate', label: 'Girar Tile Individualmente', shortcut: 'W', icon: <RotateCw size={17} /> },
-  { id: 'pan', label: 'Mover Câmera (Pan)', shortcut: 'H', icon: <Hand size={17} /> },
+  { id: 'select', label: 'Select / Transform', shortcut: 'V', icon: <MousePointer2 size={17} /> },
+  { id: 'node', label: 'Edit Bezier Nodes', shortcut: 'A', icon: <Spline size={17} /> },
+  { id: 'escher', label: 'Sculpt Escher Edge', shortcut: 'E', icon: <Puzzle size={17} /> },
+  { id: 'tile-rotate', label: 'Rotate Individual Tile', shortcut: 'W', icon: <RotateCw size={17} /> },
+  { id: 'pan', label: 'Pan Camera', shortcut: 'H', icon: <Hand size={17} /> },
 ];
 
 const DRAW_TOOLS: ToolButtonDef[] = [
-  { id: 'pen', label: 'Caneta (Curvas Bezier)', shortcut: 'P', icon: <PenTool size={17} /> },
-  { id: 'freehand', label: 'Mão Livre → Bezier', shortcut: 'B', icon: <Pencil size={17} /> },
+  { id: 'pen', label: 'Pen (Bezier Curves)', shortcut: 'P', icon: <PenTool size={17} /> },
+  { id: 'freehand', label: 'Freehand → Bezier', shortcut: 'B', icon: <Pencil size={17} /> },
 ];
 
 const PRIMITIVE_TOOLS: ToolButtonDef[] = [
-  { id: 'rect', label: 'Retângulo / Quadrado', shortcut: 'R', icon: <Square size={16} /> },
-  { id: 'ellipse', label: 'Elipse / Círculo', shortcut: 'O', icon: <Circle size={16} /> },
-  { id: 'triangle', label: 'Triângulo', shortcut: 'T', icon: <Triangle size={16} /> },
-  { id: 'polygon', label: 'Polígono Regular', shortcut: 'Y', icon: <Hexagon size={16} /> },
-  { id: 'star', label: 'Estrela', shortcut: 'S', icon: <Star size={16} /> },
-  { id: 'line', label: 'Linha Reta', shortcut: 'L', icon: <Minus size={16} /> },
+  { id: 'rect', label: 'Rectangle / Square', shortcut: 'R', icon: <Square size={16} /> },
+  { id: 'ellipse', label: 'Ellipse / Circle', shortcut: 'O', icon: <Circle size={16} /> },
+  { id: 'triangle', label: 'Triangle', shortcut: 'T', icon: <Triangle size={16} /> },
+  { id: 'polygon', label: 'Regular Polygon', shortcut: 'Y', icon: <Hexagon size={16} /> },
+  { id: 'star', label: 'Star', shortcut: 'S', icon: <Star size={16} /> },
+  { id: 'line', label: 'Straight Line', shortcut: 'L', icon: <Minus size={16} /> },
 ];
 
 export const ToolRail: React.FC<ToolRailProps> = ({ slots }) => {
@@ -67,10 +67,10 @@ export const ToolRail: React.FC<ToolRailProps> = ({ slots }) => {
 
     let title = `${tool.label} (${tool.shortcut})`;
     if (tool.id === 'escher' && !canEscher) {
-      title = 'Esculpir Borda Escher (E) — selecione um padrão Escher na aba Malha';
+      title = 'Sculpt Escher Edge (E) — select an Escher pattern in the Mesh tab';
     } else if (tool.id === 'tile-rotate' && !canTileRotate) {
       title =
-        'Girar Tile Individualmente (W) — disponível em Grids Base e Multi-Polígonos simétricos';
+        'Rotate Individual Tile (W) — available for Base Grids and symmetric Multi-Polygons';
     }
 
     return (
@@ -87,7 +87,7 @@ export const ToolRail: React.FC<ToolRailProps> = ({ slots }) => {
   };
 
   return (
-    <aside className="tool-rail" aria-label="Ferramentas">
+    <aside className="tool-rail" aria-label="Tools">
       {NAV_TOOLS.map(renderTool)}
       <div className="tool-divider" />
       {DRAW_TOOLS.map(renderTool)}

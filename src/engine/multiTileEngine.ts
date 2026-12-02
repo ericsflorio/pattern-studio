@@ -38,25 +38,25 @@ export interface MultiPolygonMeta {
 
 export const MULTI_POLYGON_META: MultiPolygonMeta[] = [
   // 8 Archimedean (Semi-Regular) Tilings
-  { id: 'arch-4-8-8', code: '4.8.8', label: 'Octógonos + Quadrados', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Padrão clássico de piso octogonal truncado' },
-  { id: 'arch-3-6-3-6', code: '3.6.3.6', label: 'Hexágonos + Triângulos (Kagome)', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Malha trihexagonal clássica de cestaria' },
-  { id: 'arch-3-12-12', code: '3.12.12', label: 'Dodecágonos + Triângulos', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Hexagonal truncada com grandes dodecágonos' },
-  { id: 'arch-3-4-6-4', code: '3.4.6.4', label: 'Hexágonos + Quadrados + Triângulos', group: 'archimedean', slotCountLabel: '3 Slots', description: 'Rombitrihexagonal com 3 polígonos distintos' },
-  { id: 'arch-4-6-12', code: '4.6.12', label: 'Dodecágonos + Hexágonos + Quadrados', group: 'archimedean', slotCountLabel: '3 Slots', description: 'Grande tesselação arquimediana de 3 formas' },
-  { id: 'arch-3-3-3-4-4', code: '3.3.3.4.4', label: 'Quadrados + Triângulos (Faixas)', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Faixas alternadas de quadrados e triângulos' },
-  { id: 'arch-3-3-4-3-4', code: '3.3.4.3.4', label: 'Quadrados + Triângulos (Snub)', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Quadrados inclinados ligados por triângulos' },
-  { id: 'arch-3-3-3-3-6', code: '3.3.3.3.6', label: 'Hexágonos + Triângulos (Snub)', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Hexágonos cercados por espiral de triângulos' },
+  { id: 'arch-4-8-8', code: '4.8.8', label: 'Octagons + Squares', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Classic truncated square tiling pattern' },
+  { id: 'arch-3-6-3-6', code: '3.6.3.6', label: 'Hexagons + Triangles (Kagome)', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Classic trihexagonal basketweave lattice' },
+  { id: 'arch-3-12-12', code: '3.12.12', label: 'Dodecagons + Triangles', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Truncated hexagonal tiling with large dodecagons' },
+  { id: 'arch-3-4-6-4', code: '3.4.6.4', label: 'Hexagons + Squares + Triangles', group: 'archimedean', slotCountLabel: '3 Slots', description: 'Rhombitrihexagonal tiling with 3 distinct polygons' },
+  { id: 'arch-4-6-12', code: '4.6.12', label: 'Dodecagons + Hexagons + Squares', group: 'archimedean', slotCountLabel: '3 Slots', description: 'Great rhombitrihexagonal 3-shape tessellation' },
+  { id: 'arch-3-3-3-4-4', code: '3.3.3.4.4', label: 'Squares + Triangles (Strips)', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Alternating strips of squares and triangles' },
+  { id: 'arch-3-3-4-3-4', code: '3.3.4.3.4', label: 'Squares + Triangles (Snub)', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Tilted squares connected by triangles' },
+  { id: 'arch-3-3-3-3-6', code: '3.3.3.3.6', label: 'Hexagons + Triangles (Snub)', group: 'archimedean', slotCountLabel: '2 Slots', description: 'Hexagons surrounded by a spiral of triangles' },
 
   // 5 Dual / Pentagonal / Islamic Tilings
-  { id: 'cairo-pentagonal', code: 'Cairo', label: 'Pentagonal do Cairo', group: 'classical-dual', slotCountLabel: '1 Slot (4 rot.)', description: 'Pentágonos encaixados em 4 orientações (dual 3.3.4.3.4)' },
-  { id: 'floret-pentagonal', code: 'Floret', label: 'Pentagonal Floret', group: 'classical-dual', slotCountLabel: '1 Slot (6 rot.)', description: 'Flores hexagonais de 6 pentágonos (dual 3.3.3.3.6)' },
-  { id: 'rhombille', code: 'Cubos 3D', label: 'Rhombille (Tumbling Blocks)', group: 'classical-dual', slotCountLabel: '3 Slots', description: '3 losangos formando ilusão isométrica de cubos' },
-  { id: 'islamic-star-cross', code: 'Estrela 8', label: 'Estrela de 8 Pontas + Cruz', group: 'classical-dual', slotCountLabel: '2 Slots', description: 'Azulejaria islâmica clássica estrela e cruz mourisca' },
-  { id: 'islamic-hex-star', code: 'Estrela 6', label: 'Estrela de 6 Pontas + Hexágonos', group: 'classical-dual', slotCountLabel: '2 Slots', description: 'Mosaico geométrico com estrelas de 6 pontas' },
+  { id: 'cairo-pentagonal', code: 'Cairo', label: 'Cairo Pentagonal', group: 'classical-dual', slotCountLabel: '1 Slot (4 rot.)', description: 'Interlocking pentagons in 4 orientations (dual of 3.3.4.3.4)' },
+  { id: 'floret-pentagonal', code: 'Floret', label: 'Floret Pentagonal', group: 'classical-dual', slotCountLabel: '1 Slot (6 rot.)', description: 'Hexagonal flowers of 6 pentagons (dual of 3.3.3.3.6)' },
+  { id: 'rhombille', code: '3D Cubes', label: 'Rhombille (Tumbling Blocks)', group: 'classical-dual', slotCountLabel: '3 Slots', description: '3 rhombi forming an isometric 3D cube illusion' },
+  { id: 'islamic-star-cross', code: '8-Star', label: '8-Pointed Star + Cross', group: 'classical-dual', slotCountLabel: '2 Slots', description: 'Classic Islamic star and Moorish cross tilework' },
+  { id: 'islamic-hex-star', code: '6-Star', label: '6-Pointed Star + Hexagons', group: 'classical-dual', slotCountLabel: '2 Slots', description: 'Geometric mosaic with 6-pointed stars' },
 
   // 2 Quasi-Periodic Penrose Tilings
-  { id: 'penrose-p3', code: 'Penrose P3', label: 'Penrose Losangos (Fino + Grosso)', group: 'quasi-periodic', slotCountLabel: '2 Slots', description: 'Quasi-periódico: simetria de 5 pontas que nunca se repete igualmente' },
-  { id: 'penrose-p2', code: 'Penrose P2', label: 'Penrose Pipas + Dardos', group: 'quasi-periodic', slotCountLabel: '2 Slots', description: 'Quasi-periódico clássico de Roger Penrose (Pipas e Dardos)' },
+  { id: 'penrose-p3', code: 'Penrose P3', label: 'Penrose Rhombs (Thin + Thick)', group: 'quasi-periodic', slotCountLabel: '2 Slots', description: 'Quasi-periodic: 5-fold symmetry that never repeats identically' },
+  { id: 'penrose-p2', code: 'Penrose P2', label: 'Penrose Kites + Darts', group: 'quasi-periodic', slotCountLabel: '2 Slots', description: 'Classic Roger Penrose quasi-periodic tiling (Kites and Darts)' },
 ];
 
 const DEFAULT_SLOT_PALETTE = ['#2b4c7e', '#1f6f78', '#7c4d3a', '#4f467a'];
@@ -104,8 +104,8 @@ function buildPeriodicMultiDefinition(
       const basisU = { x: 2 * r8, y: 0 };
       const basisV = { x: 0, y: 2 * r8 };
 
-      const oct = makeSlot('slot-a', 'Octógono', regularPolygon(8, a, Math.PI / 8), 0, config);
-      const sq = makeSlot('slot-b', 'Quadrado', regularPolygon(4, a, 0), 1, config);
+      const oct = makeSlot('slot-a', 'Octagon', regularPolygon(8, a, Math.PI / 8), 0, config);
+      const sq = makeSlot('slot-b', 'Square', regularPolygon(4, a, 0), 1, config);
 
       return {
         slots: [oct.slot, sq.slot],
@@ -122,8 +122,8 @@ function buildPeriodicMultiDefinition(
       const basisU = { x: 2 * a, y: 0 };
       const basisV = { x: a, y: a * s3 };
 
-      const hex = makeSlot('slot-a', 'Hexágono', regularPolygon(6, a, 0), 0, config);
-      const tri = makeSlot('slot-b', 'Triângulo', regularPolygon(3, a, -Math.PI / 2), 1, config);
+      const hex = makeSlot('slot-a', 'Hexagon', regularPolygon(6, a, 0), 0, config);
+      const tri = makeSlot('slot-b', 'Triangle', regularPolygon(3, a, -Math.PI / 2), 1, config);
 
       const t1Pos = { x: a, y: (a * s3) / 3 };
       const t2Pos = { x: a, y: (-a * s3) / 3 };
@@ -149,8 +149,8 @@ function buildPeriodicMultiDefinition(
       const basisU = { x: 2 * r12, y: 0 };
       const basisV = { x: r12, y: r12 * s3 };
 
-      const dodec = makeSlot('slot-a', 'Dodecágono', regularPolygon(12, a, Math.PI / 12), 0, config);
-      const tri = makeSlot('slot-b', 'Triângulo', regularPolygon(3, a, -Math.PI / 2), 1, config);
+      const dodec = makeSlot('slot-a', 'Dodecagon', regularPolygon(12, a, Math.PI / 12), 0, config);
+      const tri = makeSlot('slot-b', 'Triangle', regularPolygon(3, a, -Math.PI / 2), 1, config);
 
       const t1 = { x: r12, y: r12 / s3 };
       const t2 = { x: 2 * r12, y: (2 * r12) / s3 };
@@ -176,9 +176,9 @@ function buildPeriodicMultiDefinition(
       const basisU = { x: L, y: 0 };
       const basisV = { x: L / 2, y: (L * s3) / 2 };
 
-      const hex = makeSlot('slot-a', 'Hexágono', regularPolygon(6, a, Math.PI / 6), 0, config);
-      const sq = makeSlot('slot-b', 'Quadrado', regularPolygon(4, a, Math.PI / 4), 1, config);
-      const tri = makeSlot('slot-c', 'Triângulo', regularPolygon(3, a, Math.PI / 2), 2, config);
+      const hex = makeSlot('slot-a', 'Hexagon', regularPolygon(6, a, Math.PI / 6), 0, config);
+      const sq = makeSlot('slot-b', 'Square', regularPolygon(4, a, Math.PI / 4), 1, config);
+      const tri = makeSlot('slot-c', 'Triangle', regularPolygon(3, a, Math.PI / 2), 2, config);
 
       const sq1 = vecScale(basisU, 0.5);
       const sq2 = vecScale(basisV, 0.5);
@@ -207,9 +207,9 @@ function buildPeriodicMultiDefinition(
       const basisU = { x: L, y: 0 };
       const basisV = { x: L / 2, y: (L * s3) / 2 };
 
-      const dodec = makeSlot('slot-a', 'Dodecágono', regularPolygon(12, a, Math.PI / 12), 0, config);
-      const hex = makeSlot('slot-b', 'Hexágono', regularPolygon(6, a, 0), 1, config);
-      const sq = makeSlot('slot-c', 'Quadrado', regularPolygon(4, a, Math.PI / 4), 2, config);
+      const dodec = makeSlot('slot-a', 'Dodecagon', regularPolygon(12, a, Math.PI / 12), 0, config);
+      const hex = makeSlot('slot-b', 'Hexagon', regularPolygon(6, a, 0), 1, config);
+      const sq = makeSlot('slot-c', 'Square', regularPolygon(4, a, Math.PI / 4), 2, config);
 
       const sq1 = vecScale(basisU, 0.5);
       const sq2 = vecScale(basisV, 0.5);
@@ -238,8 +238,8 @@ function buildPeriodicMultiDefinition(
       const basisU = { x: a, y: 0 };
       const basisV = { x: a / 2, y: a + h };
 
-      const sq = makeSlot('slot-a', 'Quadrado', regularPolygon(4, a, Math.PI / 4), 0, config);
-      const tri = makeSlot('slot-b', 'Triângulo', regularPolygon(3, a, Math.PI / 2), 1, config);
+      const sq = makeSlot('slot-a', 'Square', regularPolygon(4, a, Math.PI / 4), 0, config);
+      const tri = makeSlot('slot-b', 'Triangle', regularPolygon(3, a, Math.PI / 2), 1, config);
 
       const t1 = { x: 0, y: a / 2 + h / 3 };
       const t2 = { x: a / 2, y: a / 2 + (2 * h) / 3 };
@@ -262,8 +262,8 @@ function buildPeriodicMultiDefinition(
       const basisV = { x: 0, y: L };
       const d = a / 2 + a / (2 * s3);
 
-      const sq = makeSlot('slot-a', 'Quadrado', regularPolygon(4, a, Math.PI / 4), 0, config);
-      const tri = makeSlot('slot-b', 'Triângulo', regularPolygon(3, a, 0), 1, config);
+      const sq = makeSlot('slot-a', 'Square', regularPolygon(4, a, Math.PI / 4), 0, config);
+      const tri = makeSlot('slot-b', 'Triangle', regularPolygon(3, a, 0), 1, config);
 
       const placements: UnitCellPlacement[] = [
         { slotId: 'slot-a', transform: matRotate(Math.PI / 12), colorIndex: 0 },
@@ -298,8 +298,8 @@ function buildPeriodicMultiDefinition(
       const basisU = { x: 2 * e1.x + e2.x, y: 2 * e1.y + e2.y };
       const basisV = { x: -e1.x + 3 * e2.x, y: -e1.y + 3 * e2.y };
 
-      const hex = makeSlot('slot-a', 'Hexágono', regularPolygon(6, a, 0), 0, config);
-      const tri = makeSlot('slot-b', 'Triângulo', regularPolygon(3, a, Math.PI / 2), 1, config);
+      const hex = makeSlot('slot-a', 'Hexagon', regularPolygon(6, a, 0), 0, config);
+      const tri = makeSlot('slot-b', 'Triangle', regularPolygon(3, a, Math.PI / 2), 1, config);
 
       const upCoords: Array<[number, number]> = [
         [1, 0],
@@ -361,7 +361,7 @@ function buildPeriodicMultiDefinition(
         { x: -d * s15, y: d * c15 },
       ];
 
-      const pent = makeSlot('slot-a', 'Pentágono Cairo', rawPentagon, 0, config);
+      const pent = makeSlot('slot-a', 'Cairo Pentagon', rawPentagon, 0, config);
       const placements: UnitCellPlacement[] = [0, 1, 2, 3].map((k) => ({
         slotId: 'slot-a',
         transform: matMultiply(
@@ -393,7 +393,7 @@ function buildPeriodicMultiDefinition(
         { x: a, y: (-a * s3) / 3 },
       ];
 
-      const petal = makeSlot('slot-a', 'Pétala Floret', rawPetal, 0, config);
+      const petal = makeSlot('slot-a', 'Floret Petal', rawPetal, 0, config);
       const placements: UnitCellPlacement[] = [0, 1, 2, 3, 4, 5].map((k) => ({
         slotId: 'slot-a',
         transform: matMultiply(
@@ -416,9 +416,9 @@ function buildPeriodicMultiDefinition(
       const basisV = { x: (a * s3) / 2, y: 1.5 * a };
       const V = regularPolygon(6, a, -Math.PI / 2);
 
-      const top = makeSlot('slot-a', 'Face Topo', [{ x: 0, y: 0 }, V[5], V[0], V[1]], 0, config);
-      const right = makeSlot('slot-b', 'Face Direita', [{ x: 0, y: 0 }, V[1], V[2], V[3]], 1, config);
-      const left = makeSlot('slot-c', 'Face Esquerda', [{ x: 0, y: 0 }, V[3], V[4], V[5]], 2, config);
+      const top = makeSlot('slot-a', 'Top Face', [{ x: 0, y: 0 }, V[5], V[0], V[1]], 0, config);
+      const right = makeSlot('slot-b', 'Right Face', [{ x: 0, y: 0 }, V[1], V[2], V[3]], 1, config);
+      const left = makeSlot('slot-c', 'Left Face', [{ x: 0, y: 0 }, V[3], V[4], V[5]], 2, config);
 
       return {
         slots: [top.slot, right.slot, left.slot],
@@ -483,8 +483,8 @@ function buildPeriodicMultiDefinition(
         { x: -m, y: -r },
       ];
 
-      const star = makeSlot('slot-a', 'Estrela 8 Pontas', rawStar, 0, config);
-      const cross = makeSlot('slot-b', 'Cruz Mourisca', rawCross, 1, config);
+      const star = makeSlot('slot-a', '8-Pointed Star', rawStar, 0, config);
+      const cross = makeSlot('slot-b', 'Moorish Cross', rawCross, 1, config);
 
       return {
         slots: [star.slot, cross.slot],
@@ -515,8 +515,8 @@ function buildPeriodicMultiDefinition(
         );
       }
 
-      const star6 = makeSlot('slot-a', 'Estrela 6 Pontas', rawStar6, 0, config);
-      const hex = makeSlot('slot-b', 'Hexágono', regularPolygon(6, a, Math.PI / 6), 1, config);
+      const star6 = makeSlot('slot-a', '6-Pointed Star', rawStar6, 0, config);
+      const hex = makeSlot('slot-b', 'Hexagon', regularPolygon(6, a, Math.PI / 6), 1, config);
 
       return {
         slots: [star6.slot, hex.slot],
@@ -631,8 +631,8 @@ function resolvePenrose(
       { x: 0, y: -thinShortHalf },
     ];
 
-    const thickSlot = makeSlot('slot-a', 'Losango Grosso (72°)', rawThick, 0, config);
-    const thinSlot = makeSlot('slot-b', 'Losango Fino (36°)', rawThin, 1, config);
+    const thickSlot = makeSlot('slot-a', 'Thick Rhombus (72°)', rawThick, 0, config);
+    const thinSlot = makeSlot('slot-b', 'Thin Rhombus (36°)', rawThin, 1, config);
 
     // Pair half-triangles by shared base edge BC
     const map = new Map<string, RobinsonTriangle>();
@@ -705,7 +705,7 @@ function resolvePenrose(
       instances,
       guides: [],
       isPeriodic: false,
-      description: `Penrose P3 (${generations} gerações) • Quasi-periódico`,
+      description: `Penrose P3 (${generations} generations) • Quasi-periodic`,
     };
   }
 
@@ -759,8 +759,8 @@ function resolvePenrose(
   void s72;
   void c72;
 
-  const kiteSlot = makeSlot('slot-a', 'Pipa (Kite)', rawKite, 0, config);
-  const dartSlot = makeSlot('slot-b', 'Dardo (Dart)', rawDart, 1, config);
+  const kiteSlot = makeSlot('slot-a', 'Kite', rawKite, 0, config);
+  const dartSlot = makeSlot('slot-b', 'Dart', rawDart, 1, config);
 
   // Pair both kiteHalf and dartHalf along their mirror axis AC
   const map = new Map<string, RobinsonTriangle>();
@@ -832,7 +832,7 @@ function resolvePenrose(
     instances,
     guides: [],
     isPeriodic: false,
-    description: `Penrose P2 (${generations} gerações) • Quasi-periódico`,
+    description: `Penrose P2 (${generations} generations) • Quasi-periodic`,
   };
 }
 

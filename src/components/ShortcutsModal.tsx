@@ -7,49 +7,50 @@ interface ShortcutsModalProps {
 
 const GROUPS = [
   {
-    title: 'Navegação & Diagnóstico Visual',
+    title: 'Navigation & Visual Diagnostics',
     items: [
-      ['Espaço + Arrastar', 'Mover câmera (Pan)'],
-      ['Scroll do Mouse', 'Zoom no cursor'],
-      ['0', 'Centralizar câmera (100%)'],
-      ['G', 'Mostrar / ocultar guias e bordas'],
-      ['\\', 'Alternar Split View (Tela Dividida)'],
-      ['K', 'Alternar Teste de Valor (P&B / Silhueta)'],
-      ['C', 'Alternar coloração figura-fundo'],
-      ['M', 'Trocar motivo de teste'],
+      ['Space + Drag', 'Pan camera'],
+      ['Mouse Wheel', 'Zoom at cursor'],
+      ['0', 'Reset camera (100%)'],
+      ['G', 'Toggle guides & outlines'],
+      ['\\', 'Toggle Split View'],
+      ['K', 'Cycle Value Check (Grayscale / Silhouette)'],
+      ['C', 'Toggle alternating figure-ground coloring'],
+      ['M', 'Cycle test motif'],
     ],
   },
   {
-    title: 'Desenho & Edição Vetorial',
+    title: 'Drawing & Vector Editing',
     items: [
-      ['V', 'Selecionar / Mover / Escalar / Girar'],
-      ['A', 'Editar nós e alças Bezier'],
-      ['W', 'Girar arte interna de um tile individual'],
-      ['P', 'Caneta (Curvas Bezier)'],
-      ['B', 'Mão Livre → Bezier'],
-      ['R / O / T', 'Retângulo / Elipse / Triângulo'],
-      ['Y / S / L', 'Polígono / Estrela / Linha'],
-      ['N', 'Ligar / desligar Imã (Snap)'],
+      ['V', 'Select / Move / Scale / Rotate'],
+      ['A', 'Edit Bezier nodes & handles'],
+      ['W', 'Rotate individual tile artwork'],
+      ['P', 'Pen (Bezier Curves)'],
+      ['B', 'Freehand → Bezier'],
+      ['R / O / T', 'Rectangle / Ellipse / Triangle'],
+      ['Y / S / L', 'Polygon / Star / Line'],
+      ['N', 'Toggle Snap'],
     ],
   },
   {
-    title: 'Modo M.C. Escher',
+    title: 'M.C. Escher Mode',
     items: [
-      ['E', 'Esculpir bordas pareadas Escher'],
-      ['Clique na aresta', 'Adicionar novo nó de controle'],
-      ['Alt + Arrastar alça', 'Quebrar simetria da alça'],
-      ['2x Clique no nó', 'Alternar quina ↔ curva suave'],
+      ['E', 'Sculpt paired Escher edges'],
+      ['Click edge', 'Insert new control node'],
+      ['Shift + Drag', 'Snap node / vertex to grid'],
+      ['Alt + Drag handle', 'Break handle symmetry'],
+      ['Double-click node', 'Toggle corner ↔ smooth'],
     ],
   },
   {
-    title: 'Projeto & Histórico',
+    title: 'Project & History',
     items: [
-      ['Ctrl + S', 'Salvar rápido na Biblioteca'],
-      ['Ctrl + Z', 'Desfazer'],
-      ['Ctrl + Y', 'Refazer'],
-      ['Ctrl + D', 'Duplicar camada selecionada'],
-      ['Ctrl + C / Ctrl + V', 'Copiar / Colar camada'],
-      ['Delete / Backspace', 'Excluir nó ou camada'],
+      ['Ctrl + S', 'Quick save to Library'],
+      ['Ctrl + Z', 'Undo'],
+      ['Ctrl + Y', 'Redo'],
+      ['Ctrl + D', 'Duplicate selected layer'],
+      ['Ctrl + C / Ctrl + V', 'Copy / Paste layer'],
+      ['Delete / Backspace', 'Delete node or layer'],
     ],
   },
 ];
@@ -65,9 +66,9 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ onClose }) => {
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
             <HelpCircle size={16} color="#38bdf8" />
-            <span>Atalhos de Teclado — Pattern Studio</span>
+            <span>Keyboard Shortcuts — Pattern Studio</span>
           </div>
-          <button className="icon-btn" onClick={onClose} title="Fechar">
+          <button className="icon-btn" onClick={onClose} title="Close">
             <X size={17} />
           </button>
         </div>
@@ -101,11 +102,11 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ onClose }) => {
 
         <div className="modal-footer">
           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            Dica: segurar Shift ao desenhar primitivas trava proporção 1:1; ao girar,
-            trava passos de 15°.
+            Tip: hold Shift while drawing primitives to lock 1:1 ratio; while rotating,
+            snaps to 15° steps.
           </span>
           <button className="btn btn-primary" onClick={onClose}>
-            Entendi
+            Got it
           </button>
         </div>
       </div>

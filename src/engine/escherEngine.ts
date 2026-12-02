@@ -40,10 +40,10 @@ export const ESCHER_PRESETS_META: EscherPresetMeta[] = [
   {
     id: 'escher-sq-t',
     code: 'TTTT',
-    label: 'Translação Quadrada',
+    label: 'Square Translation',
     group: 'square',
     defaultColors: 2,
-    description: 'Bordas opostas transladadas (estilo peixes/ondas alinhados)',
+    description: 'Opposite edges translated (aligned fish/wave style)',
   },
   {
     id: 'escher-sq-g',
@@ -51,63 +51,63 @@ export const ESCHER_PRESETS_META: EscherPresetMeta[] = [
     label: 'Glide-Reflection',
     group: 'square',
     defaultColors: 2,
-    description: 'Borda espelhada e deslizada (pássaros alternando direção)',
+    description: 'Mirrored and glided edge (alternating bird directions)',
   },
   {
     id: 'escher-sq-gg',
     code: 'GGGG',
-    label: 'Glide Duplo',
+    label: 'Double Glide',
     group: 'square',
     defaultColors: 4,
-    description: 'Ambos os pares com reflexão deslizante em 4 orientações',
+    description: 'Both edge pairs with glide reflection in 4 orientations',
   },
   {
     id: 'escher-sq-c',
     code: 'CCCC',
-    label: 'Rotação 180° (Meio-Lado)',
+    label: '180° Half-Edge Rotation',
     group: 'square',
     defaultColors: 2,
-    description: 'Cada metade da aresta gira 180° no seu próprio ponto médio',
+    description: 'Each half-edge rotates 180° around its own midpoint',
   },
   {
     id: 'escher-sq-c4',
     code: 'C4C4',
-    label: 'Catavento 90°',
+    label: '90° Pinwheel',
     group: 'square',
     defaultColors: 4,
-    description: 'Arestas adjacentes giram 90° ao redor dos vértices',
+    description: 'Adjacent edges rotate 90° around the vertices',
   },
   {
     id: 'escher-hex-c3',
     code: 'C3C3C3',
-    label: 'Répteis de Escher (120°)',
+    label: 'Escher Reptiles (120°)',
     group: 'hex-tri',
     defaultColors: 3,
-    description: 'Clássico hexágono de 3 direções (lagartos entrelaçados)',
+    description: 'Classic 3-way hexagon (interlocking lizards)',
   },
   {
     id: 'escher-hex-t',
     code: 'TTT',
-    label: 'Translação Hexagonal',
+    label: 'Hexagonal Translation',
     group: 'hex-tri',
     defaultColors: 3,
-    description: '3 pares de arestas opostas transladadas',
+    description: '3 pairs of opposite edges translated',
   },
   {
     id: 'escher-tri-c6',
     code: 'C6',
-    label: 'Triângulo 60° + 180°',
+    label: 'Triangle 60° + 180°',
     group: 'hex-tri',
     defaultColors: 3,
-    description: '6 peças giram em estrela com borda externa em rotação 180°',
+    description: '6 tiles spin in a star with 180° rotational outer edge',
   },
   {
     id: 'escher-multi-488',
     code: '4.8.8 Escher',
-    label: 'Octógono + Quadrado',
+    label: 'Octagon + Square',
     group: 'multi',
     defaultColors: 2,
-    description: 'Dois polígonos acoplados: editar o Octógono esculpe o Quadrado!',
+    description: 'Coupled polygons: sculpting the Octagon shapes the Square!',
   },
 ];
 
@@ -593,7 +593,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
     case 'escher-sq-t': {
       const [v0, v1, , v3] = scaledVerts;
       return {
-        slots: [{ id: 'slot-a', name: 'Tile Escher (TTTT)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Escher Tile (TTTT)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: v1.x - v0.x, y: v1.y - v0.y },
         basisV: { x: v3.x - v0.x, y: v3.y - v0.y },
         placements: [{ slotId: 'slot-a', transform: matIdentity(), colorIndex: 0 }],
@@ -611,7 +611,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
       const W = v1.x - v0.x;
       const H = v3.y - v0.y;
       return {
-        slots: [{ id: 'slot-a', name: 'Tile Escher (TGTG)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Escher Tile (TGTG)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: W, y: 0 },
         basisV: { x: 0, y: 2 * H },
         placements: [
@@ -632,7 +632,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
       const W = v1.x - v0.x;
       const H = v3.y - v0.y;
       return {
-        slots: [{ id: 'slot-a', name: 'Tile Escher (GGGG)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Escher Tile (GGGG)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: 2 * W, y: 0 },
         basisV: { x: 0, y: 2 * H },
         placements: [
@@ -653,7 +653,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
     case 'escher-sq-c': {
       const [v0, v1, v2, v3] = scaledVerts;
       return {
-        slots: [{ id: 'slot-a', name: 'Tile Escher (CCCC)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Escher Tile (CCCC)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: v2.x - v0.x, y: v2.y - v0.y },
         basisV: { x: v3.x - v1.x, y: v3.y - v1.y },
         placements: [
@@ -680,7 +680,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
         colorIndex: k,
       }));
       return {
-        slots: [{ id: 'slot-a', name: 'Catavento (C4C4)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Pinwheel (C4C4)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: 2 * S, y: 0 },
         basisV: { x: 0, y: 2 * S },
         placements,
@@ -705,7 +705,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
         colorIndex: k,
       }));
       return {
-        slots: [{ id: 'slot-a', name: 'Réptil Hexagonal (C3)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Hexagonal Reptile (C3)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: 1.5 * s3 * R, y: 1.5 * R },
         basisV: { x: 0, y: 3 * R },
         placements,
@@ -723,7 +723,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
     case 'escher-hex-t': {
       const [v0, v1, v2] = scaledVerts;
       return {
-        slots: [{ id: 'slot-a', name: 'Hexágono (TTT)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Hexagon (TTT)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: v1.x + v2.x, y: v1.y + v2.y },
         basisV: { x: v2.x - v0.x, y: v2.y - v0.y },
         placements: [{ slotId: 'slot-a', transform: matIdentity(), colorIndex: 0 }],
@@ -756,7 +756,7 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
         colorIndex: k % 3,
       }));
       return {
-        slots: [{ id: 'slot-a', name: 'Triângulo (C6)', vertices: scaledVerts, defaultFill: '#26466d' }],
+        slots: [{ id: 'slot-a', name: 'Triangle (C6)', vertices: scaledVerts, defaultFill: '#26466d' }],
         basisU: { x: 1.5 * L, y: (L * s3) / 2 },
         basisV: { x: 0, y: L * s3 },
         placements,
@@ -782,8 +782,8 @@ function buildEscherSpec(preset: EscherPresetId, config: PatternConfig): EscherP
       const sqCentered = centerPolygon(rawSq);
       return {
         slots: [
-          { id: 'slot-a', name: 'Octógono Escher', vertices: scaledVerts, defaultFill: '#2b4c7e' },
-          { id: 'slot-b', name: 'Quadrado Escher', vertices: sqCentered.centered, defaultFill: '#1f6f78' },
+          { id: 'slot-a', name: 'Escher Octagon', vertices: scaledVerts, defaultFill: '#2b4c7e' },
+          { id: 'slot-b', name: 'Escher Square', vertices: sqCentered.centered, defaultFill: '#1f6f78' },
         ],
         basisU: { x: Ux, y: 0 },
         basisV: { x: 0, y: Vy },

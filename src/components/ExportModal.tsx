@@ -243,42 +243,42 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
             <Download size={16} color="#38bdf8" />
-            <span>Exportar Pattern (PNG / Photoshop / Illustrator SVG)</span>
+            <span>Export Pattern (PNG / Photoshop / Illustrator SVG)</span>
           </div>
-          <button className="icon-btn" onClick={onClose} title="Fechar">
+          <button className="icon-btn" onClick={onClose} title="Close">
             <X size={17} />
           </button>
         </div>
 
         {/* Mode Tabs */}
-        <div className="tab-bar">
+        <div className="tab-bar" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
           <button
             className={`tab-btn ${tab === 'sheet' ? 'active' : ''}`}
             onClick={() => setTab('sheet')}
           >
             <Image size={13} />
-            <span>Composição PNG</span>
+            <span>PNG Sheet</span>
           </button>
           <button
             className={`tab-btn ${tab === 'seamless' ? 'active' : ''}`}
             onClick={() => setTab('seamless')}
           >
             <Layers size={13} />
-            <span>Módulo Seamless</span>
+            <span>Seamless Tile</span>
           </button>
           <button
             className={`tab-btn ${tab === 'template' ? 'active' : ''}`}
             onClick={() => setTab('template')}
           >
             <Scan size={13} />
-            <span>Template Photoshop</span>
+            <span>Photoshop Template</span>
           </button>
           <button
             className={`tab-btn ${tab === 'svg' ? 'active' : ''}`}
             onClick={() => setTab('svg')}
           >
             <FileCode size={13} />
-            <span>Vetorial SVG</span>
+            <span>Vector SVG</span>
           </button>
         </div>
 
@@ -287,7 +287,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <div className="modal-controls">
             {tab === 'sheet' && (
               <>
-                <div className="section-title">Resolução Predefinida</div>
+                <div className="section-title">Resolution Presets</div>
                 <div className="preset-grid">
                   {SHEET_PRESETS.map((p) => (
                     <button
@@ -308,7 +308,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div className="control-row">
                     <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                      Largura (px)
+                      Width (px)
                     </span>
                     <input
                       type="number"
@@ -323,7 +323,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </div>
                   <div className="control-row">
                     <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                      Altura (px)
+                      Height (px)
                     </span>
                     <input
                       type="number"
@@ -340,7 +340,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
                 <div className="control-row">
                   <div className="control-header">
-                    <span>Escala do Pattern (Repetições)</span>
+                    <span>Pattern Scale (Repetitions)</span>
                     <span className="mono">{sheetScale.toFixed(2)}x</span>
                   </div>
                   <input
@@ -358,13 +358,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     className={`btn btn-xs ${transparentBg ? 'active' : ''}`}
                     onClick={() => setTransparentBg(!transparentBg)}
                   >
-                    Fundo Transparente: {transparentBg ? 'Sim' : 'Não'}
+                    Transparent Bg: {transparentBg ? 'Yes' : 'No'}
                   </button>
                   <button
                     className={`btn btn-xs ${showGuides ? 'active' : ''}`}
                     onClick={() => setShowGuides(!showGuides)}
                   >
-                    Incluir Guias: {showGuides ? 'Sim' : 'Não'}
+                    Include Guides: {showGuides ? 'Yes' : 'No'}
                   </button>
                 </div>
               </>
@@ -374,19 +374,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <>
                 {!isPeriodic ? (
                   <div className="notice-box">
-                    <strong>Padrão Quasi-Periódico (Penrose):</strong> Este padrão nunca
-                    se repete igualmente em retângulos. Use <strong>Composição PNG</strong>{' '}
-                    ou <strong>Vetorial SVG</strong> para exportar em alta resolução.
+                    <strong>Quasi-Periodic Pattern (Penrose):</strong> This pattern never
+                    repeats identically in rectangles. Use <strong>PNG Sheet</strong>{' '}
+                    or <strong>Vector SVG</strong> for high-resolution export.
                   </div>
                 ) : (
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    Calcula automaticamente o <strong>menor retângulo perfeito</strong> para
-                    ladrilhar em jogos ou usar <em>Editar &gt; Definir Padrão</em> no Photoshop
-                    (mesmo em grades hexagonais, triangulares, tijolo ou Escher!).
+                    Automatically computes the <strong>smallest seamless rectangle</strong>{' '}
+                    for game tiling or <em>Edit &gt; Define Pattern</em> in Photoshop
+                    (even for hexagonal, triangular, brick, or Escher grids!).
                   </div>
                 )}
 
-                <div className="section-title">Largura Alvo do Módulo</div>
+                <div className="section-title">Target Tile Width</div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {[512, 1024, 2048, 4096].map((w) => (
                     <button
@@ -401,22 +401,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </div>
 
                 <div className="status-pill" style={{ maxWidth: '100%' }}>
-                  Saída calculada:{' '}
+                  Calculated output:{' '}
                   <strong className="mono">
                     {seamlessWidth} × {repeatInfo.computedHeight} px
                   </strong>{' '}
                   {!isPeriodic
-                    ? '• Quasi-periódico (sem repetição exata)'
+                    ? '• Quasi-periodic (non-repeating)'
                     : repeatInfo.exact
-                    ? '• Encaixe Exato'
-                    : '• Aproximado'}
+                    ? '• Exact Fit'
+                    : '• Approximate'}
                 </div>
 
                 <button
                   className={`btn btn-xs ${transparentBg ? 'active' : ''}`}
                   onClick={() => setTransparentBg(!transparentBg)}
                 >
-                  Fundo Transparente: {transparentBg ? 'Sim' : 'Não'}
+                  Transparent Bg: {transparentBg ? 'Yes' : 'No'}
                 </button>
               </>
             )}
@@ -424,14 +424,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             {tab === 'template' && (
               <>
                 <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                  Exporta o molde exato do tile para você pintar/refinar no{' '}
-                  <strong>Photoshop</strong>. Ao arrastar o PNG de volta para o Pattern
-                  Studio, ele <strong>encaixa 1:1 automaticamente</strong> sem ajuste manual!
+                  Exports the exact tile mold to paint or refine in{' '}
+                  <strong>Photoshop</strong>. Dropping the edited PNG back into Pattern
+                  Studio <strong>auto-aligns 1:1</strong> with zero manual tweaking!
                 </div>
 
                 <div className="control-row">
                   <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                    Slot de Polígono
+                    Polygon Slot
                   </span>
                   <select
                     className="select-input"
@@ -446,7 +446,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </select>
                 </div>
 
-                <div className="section-title">Resolução (Maior Lado)</div>
+                <div className="section-title">Resolution (Long Edge)</div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {[1024, 2048, 4096].map((sz) => (
                     <button
@@ -460,7 +460,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   ))}
                 </div>
 
-                <div className="section-title">Sangria / Margem Extra (Bleed)</div>
+                <div className="section-title">Extra Bleed Margin</div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {[0, 0.1, 0.15, 0.25].map((b) => (
                     <button
@@ -479,25 +479,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     className={`btn btn-xs ${includeGuideOutline ? 'active' : ''}`}
                     onClick={() => setIncludeGuideOutline(!includeGuideOutline)}
                   >
-                    Contorno Guia + Mira Central: {includeGuideOutline ? 'Sim' : 'Não'}
+                    Guide Outline + Center Crosshair: {includeGuideOutline ? 'Yes' : 'No'}
                   </button>
                   <button
                     className={`btn btn-xs ${includeNeighborGuides ? 'active' : ''}`}
                     onClick={() => setIncludeNeighborGuides(!includeNeighborGuides)}
                   >
-                    Borda da Sangria: {includeNeighborGuides ? 'Sim' : 'Não'}
+                    Bleed Border: {includeNeighborGuides ? 'Yes' : 'No'}
                   </button>
                   <button
                     className={`btn btn-xs ${includeArtwork ? 'active' : ''}`}
                     onClick={() => setIncludeArtwork(!includeArtwork)}
                   >
-                    Incluir Formas Desenhadas: {includeArtwork ? 'Sim' : 'Não'}
+                    Include Drawn Artwork: {includeArtwork ? 'Yes' : 'No'}
                   </button>
                   <button
                     className={`btn btn-xs ${includeTileFill ? 'active' : ''}`}
                     onClick={() => setIncludeTileFill(!includeTileFill)}
                   >
-                    Incluir Preenchimento do Tile: {includeTileFill ? 'Sim' : 'Não'}
+                    Include Tile Fill: {includeTileFill ? 'Yes' : 'No'}
                   </button>
                 </div>
               </>
@@ -506,30 +506,30 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             {tab === 'svg' && (
               <>
                 <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                  Exporta primitivas, curvas Bezier e silhuetas Escher como{' '}
-                  <strong>vetores reais</strong> para abrir diretamente no{' '}
+                  Exports primitives, Bezier curves, and Escher silhouettes as{' '}
+                  <strong>true vectors</strong> ready to open in{' '}
                   <strong>Adobe Illustrator</strong>.
                 </div>
 
-                <div className="section-title">Modo do SVG</div>
+                <div className="section-title">SVG Mode</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                   <button
                     className={`btn btn-xs ${svgMode === 'pattern-sheet' ? 'active' : ''}`}
                     onClick={() => setSvgMode('pattern-sheet')}
                   >
-                    Composição Completa ({widthPx}×{heightPx})
+                    Full Sheet ({widthPx}×{heightPx})
                   </button>
                   <button
                     className={`btn btn-xs ${svgMode === 'seamless-repeat' ? 'active' : ''}`}
                     onClick={() => setSvgMode('seamless-repeat')}
                   >
-                    Módulo Retangular Seamless
+                    Seamless Rectangular Module
                   </button>
                   <button
                     className={`btn btn-xs ${svgMode === 'slot-template' ? 'active' : ''}`}
                     onClick={() => setSvgMode('slot-template')}
                   >
-                    Template do Slot ({slots.find((s) => s.id === templateSlotId)?.name})
+                    Slot Template ({slots.find((s) => s.id === templateSlotId)?.name})
                   </button>
                 </div>
 
@@ -538,13 +538,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     className={`btn btn-xs ${transparentBg ? 'active' : ''}`}
                     onClick={() => setTransparentBg(!transparentBg)}
                   >
-                    Fundo Transparente: {transparentBg ? 'Sim' : 'Não'}
+                    Transparent Bg: {transparentBg ? 'Yes' : 'No'}
                   </button>
                   <button
                     className={`btn btn-xs ${showGuides ? 'active' : ''}`}
                     onClick={() => setShowGuides(!showGuides)}
                   >
-                    Incluir Contornos: {showGuides ? 'Sim' : 'Não'}
+                    Include Outlines: {showGuides ? 'Yes' : 'No'}
                   </button>
                 </div>
               </>
@@ -555,7 +555,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <div className="modal-preview-pane">
             <div ref={previewContainerRef} className="preview-checkerboard" />
             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              Pré-visualização do recorte (fundo xadrez indica transparência)
+              Crop preview (checkerboard indicates transparency)
             </span>
           </div>
         </div>
@@ -563,12 +563,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <div className="modal-footer">
           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
             {tab === 'template'
-              ? 'Dica: no Photoshop, pinte em uma nova camada e exporte mantendo a mesma proporção/sangria (PNG).'
-              : 'Tudo processado localmente no seu computador.'}
+              ? 'Tip: in Photoshop, paint on a new layer and export keeping the exact aspect ratio/bleed (PNG).'
+              : 'Everything is processed locally on your computer.'}
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn" onClick={onClose}>
-              Cancelar
+              Cancel
             </button>
             <button
               className="btn btn-primary"
@@ -578,10 +578,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <Download size={14} />
               <span>
                 {isExporting
-                  ? 'Gerando...'
+                  ? 'Generating...'
                   : tab === 'svg'
-                  ? 'Baixar SVG'
-                  : 'Baixar PNG'}
+                  ? 'Download SVG'
+                  : 'Download PNG'}
               </span>
             </button>
           </div>

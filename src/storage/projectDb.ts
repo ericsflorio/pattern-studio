@@ -37,7 +37,7 @@ export function createProjectId(): string {
   return `proj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** Returns a concise Portuguese category badge for a PatternConfig. */
+/** Returns a concise category badge for a PatternConfig. */
 export function getProjectCategoryLabel(config: PatternConfig): string {
   if (config.category === 'escher') {
     return `Escher • ${config.escherPreset.replace('escher-', '').toUpperCase()}`;
@@ -46,7 +46,7 @@ export function getProjectCategoryLabel(config: PatternConfig): string {
     return `Multi • ${config.multiPolygonPreset.replace('arch-', '')}`;
   }
   if (config.useWallpaperPreset) {
-    return `Simetria • ${config.wallpaperGroup}`;
+    return `Symmetry • ${config.wallpaperGroup}`;
   }
   return `Grid • ${config.gridType}`;
 }
@@ -114,7 +114,7 @@ export async function duplicateProject(
   const copy: SavedProjectRecord = {
     ...JSON.parse(JSON.stringify(source)),
     id: createProjectId(),
-    name: `${source.name} (cópia)`,
+    name: `${source.name} (copy)`,
     createdAt: now,
     updatedAt: now,
   };

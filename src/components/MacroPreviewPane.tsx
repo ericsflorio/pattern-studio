@@ -100,7 +100,7 @@ export const MacroPreviewPane: React.FC = () => {
       <div className="macro-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
           <Maximize2 size={13} color="#38bdf8" />
-          <span>Preview Panorâmico</span>
+          <span>Macro Preview</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -116,7 +116,7 @@ export const MacroPreviewPane: React.FC = () => {
           <button
             className="btn btn-xs"
             onClick={() => setMacroCam({ x: 0, y: 0, zoom: 0.38 })}
-            title="Resetar enquadramento panorâmico"
+            title="Reset macro framing"
           >
             <RotateCcw size={11} />
           </button>
